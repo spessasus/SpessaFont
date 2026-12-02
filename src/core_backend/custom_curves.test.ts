@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
     CustomCurve,
     GeneratorTypes,
@@ -96,6 +96,38 @@ describe("custom curves", () => {
         expect(written.customCurves.map((c) => c.name)).toContain("Foreign");
     });
 
+    it("keeps the views' curve list through an edit that only uses the bank's curves", () => {
+        const session = createTestSession();
+        const [instrument] = session.document.instruments;
+        const [curve] = session.document.bank.customCurves;
+        const before = session.store.getSnapshot().views.customCurves;
+
+        expectRoundTrip(session, [
+            new EditModulatorsAction(instrument, instrument.globalZone, [
+                curveModulator(curve)
+            ])
+        ]);
+
+        expect(session.store.getSnapshot().views.customCurves).toBe(before);
+    });
+
+    it("leaves the mirror's other curves alone when an edit adds one", () => {
+        const session = createTestSession();
+        const [instrument] = session.document.instruments;
+        const added = curveModulator(new CustomCurve(POINTS, "Added"));
+        const setPoints = vi.spyOn(CustomCurve.prototype, "setPoints");
+        onTestFinished(() => {
+            setPoints.mockRestore();
+        });
+
+        session.history.do([
+            new EditModulatorsAction(instrument, instrument.globalZone, [added])
+        ]);
+
+        expect(setPoints).not.toHaveBeenCalled();
+        expectMirrorUpToDate(session);
+    });
+
     it("brings the same curve back on redo, for elements that share it", () => {
         const session = createTestSession();
         const { bank } = session.document;
@@ -177,7 +209,7 @@ describe("custom curves of a default modulator reset", () => {
         const session = createTestSession();
         const { document } = session;
         document.bank.defaultModulators = [];
-        document.removeCustomCurves([...document.bank.customCurves]);
+        document.bank.customCurves = [];
         publishSetUp(session);
         expect(document.bank.customCurves).toHaveLength(0);
 

@@ -15,6 +15,7 @@ import {
 import { presetSorter } from "../utils/preset_sorter.ts";
 import { nameSorter } from "../utils/name_sorter.ts";
 import type { BankEntity } from "./bank_view.ts";
+import type { ChangeSet } from "./change_set.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import { isXGDrumBank } from "./xg_state.ts";
 import { type BankFormat, detectBankFormat } from "./bank_format.ts";
@@ -355,50 +356,91 @@ export class BankDocument {
      * this once and keeps them, so a redo brings back the same curves
      */
     public adoptCurves(modulators: Iterable<Modulator>) {
-        const { customCurves } = this.bank;
         const adopted = new Map<CustomCurve, CustomCurve>();
         const added = new Array<CustomCurve>();
+        // Built when first needed, as a bank can hold over a hundred thousand curves
+        let inBank: Set<CustomCurve> | undefined;
+        let byName: Map<string, CustomCurve[]> | undefined;
         for (const modulator of modulators) {
             for (const source of [
                 modulator.primarySource,
                 modulator.secondarySource
             ]) {
                 const { curve } = source;
-                if (
-                    !(curve instanceof CustomCurve) ||
-                    customCurves.includes(curve)
-                ) {
+                if (!(curve instanceof CustomCurve)) {
                     continue;
                 }
-                let own =
-                    adopted.get(curve) ??
-                    [...customCurves, ...added].find(
-                        (c) => c.name === curve.name && c.isIdentical(curve)
-                    );
-                if (!own) {
-                    own = new CustomCurve(curve.points, curve.name);
-                    added.push(own);
+                inBank ??= new Set(this.bank.customCurves);
+                if (inBank.has(curve)) {
+                    continue;
                 }
-                adopted.set(curve, own);
+                let own = adopted.get(curve);
+                if (!own) {
+                    if (!byName) {
+                        byName = new Map();
+                        for (const c of this.bank.customCurves) {
+                            const sameName = byName.get(c.name);
+                            if (sameName) {
+                                sameName.push(c);
+                            } else {
+                                byName.set(c.name, [c]);
+                            }
+                        }
+                    }
+                    const named =
+                        byName.get(curve.name) ?? new Array<CustomCurve>();
+                    own = named.find((c) => c.isIdentical(curve));
+                    if (!own) {
+                        own = new CustomCurve(curve.points, curve.name);
+                        added.push(own);
+                        named.push(own);
+                        byName.set(curve.name, named);
+                    }
+                    adopted.set(curve, own);
+                }
                 source.curve = own;
             }
         }
         return added;
     }
 
-    public addCustomCurves(curves: readonly CustomCurve[]) {
-        this.bank.addCustomCurves(...curves);
+    public addCustomCurves(curves: readonly CustomCurve[], changes: ChangeSet) {
+        if (curves.length === 0) {
+            return;
+        }
+        // Core's method takes the curves spread into the call and checks each against the
+        // whole list, too much for a large paste into a bank with many curves
+        const { customCurves } = this.bank;
+        const inBank = new Set(customCurves);
+        const count = customCurves.length;
+        for (const curve of curves) {
+            if (inBank.has(curve)) {
+                continue;
+            }
+            customCurves.push(curve);
+            inBank.add(curve);
+        }
+        if (customCurves.length > count) {
+            changes.touchCurves();
+        }
     }
 
     /**
      * Takes curves out of the bank, for the undo of `addCustomCurves`. Their users are gone
      * by then.
      */
-    public removeCustomCurves(curves: readonly CustomCurve[]) {
-        if (curves.length > 0) {
-            this.bank.customCurves = this.bank.customCurves.filter(
-                (c) => !curves.includes(c)
-            );
+    public removeCustomCurves(
+        curves: readonly CustomCurve[],
+        changes: ChangeSet
+    ) {
+        if (curves.length === 0) {
+            return;
+        }
+        const removed = new Set(curves);
+        const { customCurves } = this.bank;
+        this.bank.customCurves = customCurves.filter((c) => !removed.has(c));
+        if (this.bank.customCurves.length < customCurves.length) {
+            changes.touchCurves();
         }
     }
 }

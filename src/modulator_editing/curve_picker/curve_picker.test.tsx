@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ModulatorCurveTypes } from "spessasynth_core";
@@ -9,6 +10,24 @@ import { BackStack } from "../../phone_shell/back_stack.ts";
 import { CurvePicker } from "./curve_picker.tsx";
 import type { SpessaFontModulatorCurveType } from "./curve_shape.ts";
 import type { CustomCurveView } from "../../core_backend/entity_views.ts";
+import { getObjectId } from "../../utils/object_id.ts";
+
+// The virtualizer renders no rows in jsdom
+vi.mock("../../menu_list/virtual_item_list.tsx", () => ({
+    VirtualItemList: <T extends object>({
+        items,
+        renderItem
+    }: {
+        items: readonly T[];
+        renderItem: (item: T, index: number) => ReactNode;
+    }) => (
+        <>
+            {items.map((item, index) => (
+                <div key={getObjectId(item)}>{renderItem(item, index)}</div>
+            ))}
+        </>
+    )
+}));
 
 const CURRENT: SpessaFontModulatorCurveType = {
     curveType: ModulatorCurveTypes.linear,

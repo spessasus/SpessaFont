@@ -22,7 +22,7 @@ export class SetDefaultModulatorsAction implements HistoryAction {
     public do(document: BankDocument, changes: ChangeSet) {
         this.addedCurves ??= document.adoptCurves(this.newModulators);
         document.bank.defaultModulators = this.newModulators;
-        document.addCustomCurves(this.addedCurves);
+        document.addCustomCurves(this.addedCurves, changes);
         changes.touchBankInfo();
         // The resonance twins it brings along touch instruments, the edit is still the list's
         changes.focusOn("info");
@@ -30,7 +30,7 @@ export class SetDefaultModulatorsAction implements HistoryAction {
 
     public undo(document: BankDocument, changes: ChangeSet) {
         document.bank.defaultModulators = this.oldModulators;
-        document.removeCustomCurves(this.addedCurves ?? []);
+        document.removeCustomCurves(this.addedCurves ?? [], changes);
         changes.touchBankInfo();
         changes.focusOn("info");
     }

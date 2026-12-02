@@ -1,7 +1,7 @@
 import "./virtual_item_list.css";
-import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import type { AriaRole, ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { getObjectId } from "../utils/object_id.ts";
 import { DRAG_SCROLL_ATTRIBUTE } from "../drag_and_drop/drag_controller.ts";
 
@@ -30,11 +30,19 @@ interface VirtualItemListProps<T extends object> {
      * Focuses the requested item's row once it is rendered (after the scroll to it).
      */
     focusRequest?: FocusRequest | null;
-    renderItem: (item: T) => ReactNode;
+    /**
+     * Gets the item's index in `items` too, for rows that announce their position.
+     */
+    renderItem: (item: T, index: number) => ReactNode;
     /**
      * The row height in pixels before a row is measured.
      */
     rowEstimate?: number;
+    /**
+     * A role for the rows' container, such as "list" for rows that are list items. The
+     * scroller around it takes the focus, so a role above it would not own the rows.
+     */
+    groupRole?: AriaRole;
 }
 
 /**
@@ -45,17 +53,44 @@ export function VirtualItemList<T extends object>({
     focusedItem,
     focusRequest = null,
     renderItem,
-    rowEstimate = DEFAULT_ROW_ESTIMATE
+    rowEstimate = DEFAULT_ROW_ESTIMATE,
+    groupRole
 }: VirtualItemListProps<T>) {
     const parentRef = useRef<HTMLDivElement>(null);
     // A list that mounts later (an opened section) does not take an old request
     const handledRequest = useRef(focusRequest);
+    // The last focused row stays rendered when it scrolls away, or the focus would fall to
+    // the page, where Escape misses the dialog around the list and the list shortcuts act.
+    // It is not let go on blur: switching windows blurs it too, and a menu or a toast that
+    // took the focus gives it back to the row. The cost is three more rows in the page, and
+    // one more render of the list when the focus moves to another row
+    const [focusHolder, setFocusHolder] = useState<T | null>(null);
+    const holderIndex = focusHolder ? items.indexOf(focusHolder) : -1;
+    if (focusHolder && holderIndex === -1) {
+        // Its item left the list (deleted or filtered out), so there is no row to keep
+        setFocusHolder(null);
+    }
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => parentRef.current,
         estimateSize: () => rowEstimate,
         overscan: OVERSCAN,
-        getItemKey: (index) => getObjectId(items[index])
+        getItemKey: (index) => getObjectId(items[index]),
+        rangeExtractor: (range) => {
+            const indexes = defaultRangeExtractor(range);
+            if (holderIndex === -1) {
+                return indexes;
+            }
+            // Its neighbours too, so Tab and Shift+Tab go on from it. Sorted, as the order of
+            // the rows in the page is the Tab order
+            const kept = new Set(indexes);
+            const first = Math.max(0, holderIndex - 1);
+            const last = Math.min(range.count - 1, holderIndex + 1);
+            for (let i = first; i <= last; i++) {
+                kept.add(i);
+            }
+            return [...kept].sort((a, b) => a - b);
+        }
     });
 
     const focusedIndex = focusedItem ? items.indexOf(focusedItem) : -1;
@@ -93,6 +128,7 @@ export function VirtualItemList<T extends object>({
         >
             <div
                 className={"item_group"}
+                role={groupRole}
                 style={{ height: `${virtualizer.getTotalSize()}px` }}
             >
                 {virtualizer.getVirtualItems().map((row) => (
@@ -105,9 +141,10 @@ export function VirtualItemList<T extends object>({
                         }
                         data-index={row.index}
                         className={"virtual_item"}
+                        onFocus={() => setFocusHolder(items[row.index])}
                         style={{ transform: `translateY(${row.start}px)` }}
                     >
-                        {renderItem(items[row.index])}
+                        {renderItem(items[row.index], row.index)}
                     </div>
                 ))}
             </div>

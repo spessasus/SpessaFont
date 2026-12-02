@@ -33,13 +33,13 @@ export class EditModulatorsAction implements HistoryAction {
     public do(document: BankDocument, changes: ChangeSet) {
         this.addedCurves ??= document.adoptCurves(this.newModulators);
         this.zone.setModulators(this.newModulators);
-        document.addCustomCurves(this.addedCurves);
+        document.addCustomCurves(this.addedCurves, changes);
         changes.touch(this.element);
     }
 
     public undo(document: BankDocument, changes: ChangeSet) {
         this.zone.setModulators(this.oldModulators);
-        document.removeCustomCurves(this.addedCurves ?? []);
+        document.removeCustomCurves(this.addedCurves ?? [], changes);
         changes.touch(this.element);
     }
 }

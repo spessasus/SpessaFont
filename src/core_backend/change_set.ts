@@ -25,6 +25,7 @@ export class ChangeSet {
     private readonly touchedAudio = new Set<BasicSample>();
     private readonly restored = new Map<BasicSample, RestoredAudio>();
     private isBankInfoTouched = false;
+    private isCurvesTouched = false;
     private isFormatTouched = false;
     private readonly hints = new Array<BankEditView>();
 
@@ -65,6 +66,15 @@ export class ChangeSet {
     }
 
     /**
+     * True when the bank's custom curve list or one of its curves changed. The views only
+     * rebuild the curve list then, so every such change calls `touchCurves`, including a
+     * new name or new points of a curve that stays in the bank.
+     */
+    public get hasCurvesChanged() {
+        return this.isCurvesTouched;
+    }
+
+    /**
      * True when the bank format (SF2 or SFe mode) changed.
      */
     public get hasFormatChanged() {
@@ -84,6 +94,7 @@ export class ChangeSet {
             this.touchedEntities.size === 0 &&
             this.touchedLists.size === 0 &&
             !this.isBankInfoTouched &&
+            !this.isCurvesTouched &&
             !this.isFormatTouched
         );
     }
@@ -114,6 +125,10 @@ export class ChangeSet {
 
     public touchBankInfo() {
         this.isBankInfoTouched = true;
+    }
+
+    public touchCurves() {
+        this.isCurvesTouched = true;
     }
 
     public touchFormat() {

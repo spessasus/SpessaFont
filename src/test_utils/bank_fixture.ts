@@ -184,6 +184,7 @@ export function publishSetUp(session: BankSession) {
     changes.touchList("instruments");
     changes.touchList("samples");
     changes.touchBankInfo();
+    changes.touchCurves();
     session.store.commit(changes, session.store.getSnapshot().history);
 }
 

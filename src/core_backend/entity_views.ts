@@ -170,6 +170,7 @@ export interface ViewChanges {
     readonly entities: ReadonlySet<BankEntity>;
     readonly lists: ReadonlySet<ElementList>;
     readonly hasBankInfoChanged: boolean;
+    readonly hasCurvesChanged: boolean;
 }
 
 /**
@@ -595,14 +596,21 @@ export function updateBankViews(
               )
             : previous.defaultModulators;
 
-    // No action touches the curves, the list is short enough to compare on every commit
-    const builtCurves = bank.customCurves.map((c) => buildCurveView(c));
-    const previousCurves = previous?.customCurves;
-    const customCurves =
-        previousCurves?.length === builtCurves.length &&
-        builtCurves.every((c, i) => c === previousCurves[i])
-            ? previousCurves
-            : builtCurves;
+    // A bank can hold over a hundred thousand curves, so the list is only rebuilt when an
+    // action touched the curves (the list or one of its curves). Like the other touches, a
+    // missed one fails expectRoundTrip, which compares with a fresh build
+    let customCurves: readonly CustomCurveView[];
+    if (previous && !changes?.hasCurvesChanged) {
+        customCurves = previous.customCurves;
+    } else {
+        const built = bank.customCurves.map((c) => buildCurveView(c));
+        const old = previous?.customCurves;
+        // A touch can still leave the same curves, such as the rollback of a failed group
+        customCurves =
+            old?.length === built.length && built.every((c, i) => c === old[i])
+                ? old
+                : built;
+    }
 
     const next: BankViews = {
         presetOrder: presets.order,

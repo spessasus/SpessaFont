@@ -299,7 +299,19 @@ export class BankMirror {
             let curve = this.curves.get(view.id);
             if (curve) {
                 curve.name = view.name;
-                curve.setPoints(view.points);
+                // The whole list comes after any change to it, and setting points checks
+                // and precomputes them, too much to repeat for every curve of a large bank.
+                // The views come through a message as copies, so they compare by value
+                const { points } = curve;
+                const isSame =
+                    points.length === view.points.length &&
+                    points.every(
+                        (p, i) =>
+                            p.x === view.points[i].x && p.y === view.points[i].y
+                    );
+                if (!isSame) {
+                    curve.setPoints(view.points);
+                }
             } else {
                 curve = new CustomCurve(view.points, view.name);
                 this.curves.set(view.id, curve);

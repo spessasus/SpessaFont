@@ -241,7 +241,8 @@ export class BankStore {
                 {
                     entities: changes.entities,
                     lists: changedLists,
-                    hasBankInfoChanged: changes.hasBankInfoChanged
+                    hasBankInfoChanged: changes.hasBankInfoChanged,
+                    hasCurvesChanged: changes.hasCurvesChanged
                 }
             )
         };

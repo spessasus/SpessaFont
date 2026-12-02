@@ -1,6 +1,7 @@
 import type { CustomCurve } from "spessasynth_core";
 import type { HistoryAction } from "./history.ts";
 import type { BankDocument } from "./bank_document.ts";
+import type { ChangeSet } from "./change_set.ts";
 
 /**
  * Adds the custom curves that pasted elements use to the bank. It goes before the actions
@@ -16,11 +17,11 @@ export class AddCustomCurvesAction implements HistoryAction {
         this.curves = curves;
     }
 
-    public do(document: BankDocument) {
-        document.addCustomCurves(this.curves);
+    public do(document: BankDocument, changes: ChangeSet) {
+        document.addCustomCurves(this.curves, changes);
     }
 
-    public undo(document: BankDocument) {
-        document.removeCustomCurves(this.curves);
+    public undo(document: BankDocument, changes: ChangeSet) {
+        document.removeCustomCurves(this.curves, changes);
     }
 }
