@@ -72,6 +72,7 @@ export function BankInfoStats({
     const { session } = useBankEditor();
     const views = useBankSnapshot(session.store, (s) => s.views);
     const info = useBankSnapshot(session.store, (s) => s.info);
+    const isSFe = useBankSnapshot(session.store, (s) => s.format === "sfe");
 
     const instrumentData = countZoneData(views.instruments.values());
     const presetData = countZoneData(views.presets.values());
@@ -117,6 +118,21 @@ export function BankInfoStats({
                 />
                 {layout === "phone" ? <ChevronRightIcon /> : <EditIcon />}
             </button>
+
+            {isSFe ? (
+                <button
+                    type={"button"}
+                    aria-pressed={panel === "curves"}
+                    onClick={() => onTogglePanel("curves")}
+                    className={"stats_panel_button single_stat"}
+                >
+                    <Stat
+                        label={t("curveEditorLocale.list.stat")}
+                        value={views.customCurves.length}
+                    />
+                    {layout === "phone" ? <ChevronRightIcon /> : <EditIcon />}
+                </button>
+            ) : null}
 
             <button
                 type={"button"}

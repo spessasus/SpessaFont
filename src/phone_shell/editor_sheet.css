@@ -98,12 +98,13 @@
 }
 
 /*
- * The same for a modulator list (zone layer or the overview's defaults), where Controls give way
- * too, or the open keys or controls leave it a sliver
+ * The same for a modulator list (zone layer or the overview's defaults) and the custom curves,
+ * where Controls give way too, or the open keys or controls leave them a sliver
  */
 :root[data-layout="phone"][data-orientation="landscape"]:has(
         .modulator_layer,
-        .default_modulators
+        .default_modulators,
+        .curve_list
     ) {
     --phone-keys-height: 3.5rem;
     --phone-controls-height: 28dvh;

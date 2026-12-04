@@ -1,0 +1,46 @@
+/* The graph stays in view and the tools scroll under it */
+:root[data-layout="phone"] .curve_editor {
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+}
+
+:root[data-layout="phone"] .curve_editor_main {
+    /* Still large enough to drag points with the keyboard open */
+    flex: 0 1 max(50%, 17rem);
+    box-sizing: border-box;
+    min-height: 0;
+    padding-top: 0.5rem;
+    border-bottom: 1px solid var(--track-border-color);
+}
+
+:root[data-layout="phone"] .curve_editor_side {
+    /* Room for a field while the soft keyboard takes most of the height */
+    flex: 1 0 7rem;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.75rem var(--phone-gutter) 1rem;
+}
+
+/* Landscape has the width for both */
+:root[data-layout="phone"][data-orientation="landscape"] .curve_editor {
+    flex-direction: row;
+}
+
+:root[data-layout="phone"][data-orientation="landscape"] .curve_editor_main {
+    flex: 0 0 50%;
+    border-bottom: none;
+    border-inline-end: 1px solid var(--track-border-color);
+}
+
+:root[data-layout="phone"][data-orientation="landscape"] .curve_editor_side {
+    flex: 1;
+}
+
+:root[data-layout="phone"] .curve_editor .pretty_input,
+:root[data-layout="phone"] .curve_editor .pretty_button {
+    min-height: var(--phone-touch);
+    font-size: var(--phone-text-button);
+}

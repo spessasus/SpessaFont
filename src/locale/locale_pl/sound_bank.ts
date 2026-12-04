@@ -11,10 +11,11 @@ export const SoundBankLocale = {
     modifiedSamples_few: "Zmodyfikowano {{count}} próbki.",
     modifiedSamples_many: "Zmodyfikowano {{count}} próbek.",
     modifiedSamples_other: "Zmodyfikowano {{count}} próbki.",
-    nothingToRemove:
-        "Wszystkie instrumenty i próbki są używane, nic nie usunięto.",
+    nothingToRemove: "Wszystko w banku jest używane, nic nie usunięto.",
     removedElements:
         "Usunięto nieużywane elementy. Instrumenty: {{instruments}}, próbki: {{samples}}",
+    removedElementsAndCurves:
+        "Usunięto nieużywane elementy. Instrumenty: {{instruments}}, próbki: {{samples}}, własne krzywe: {{curves}}",
 
     loopingModes: {
         noLoop: "Brak pętli",

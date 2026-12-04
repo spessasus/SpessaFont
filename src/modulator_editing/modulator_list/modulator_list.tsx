@@ -29,10 +29,21 @@ import { BACK_LEVELS } from "../../phone_shell/back_stack.ts";
 import { useLayout } from "../../layout/layout_context.ts";
 import { ModulatorSummary } from "../modulator/modulator_summary.tsx";
 import { useIsEditorCovered } from "../../phone_shell/use_is_editor_covered.ts";
+import type { BankEditView } from "../../core_backend/bank_view.ts";
+import { Presence } from "../../presence/presence.tsx";
+import { SourceCurveEditor } from "../../curve_editor/source_curve_editor.tsx";
 import {
     getShownModulators,
     mergeHiddenModulators
 } from "../../core_backend/sfe_data.ts";
+
+/**
+ * One of the two sources of a modulator.
+ */
+interface SourcePlace {
+    id: number;
+    slot: ModulatorSourceSlot;
+}
 
 interface ModulatorListProps {
     modulatorList: readonly ModulatorData[];
@@ -55,6 +66,14 @@ interface ModulatorListProps {
      */
     customCurves: readonly CustomCurveView[];
     getCustomCurve: (id: number) => CustomCurve | undefined;
+    /**
+     * Where the list is, which an undo of a curve edit shows again.
+     */
+    shownView: BankEditView;
+    /**
+     * Whether the list is the one of both zones of a stereo pair.
+     */
+    isStereoPair?: boolean;
     /**
      * Extra buttons for the action bar, after the list's own.
      */
@@ -88,6 +107,8 @@ export function ModulatorList({
     isSFe,
     customCurves,
     getCustomCurve,
+    shownView,
+    isStereoPair = false,
     extraActions,
     renderHeader
 }: ModulatorListProps) {
@@ -121,10 +142,18 @@ export function ModulatorList({
             }
             return next;
         });
-    const [openCurvePicker, setOpenCurvePicker] = useState<{
-        id: number;
-        slot: ModulatorSourceSlot;
-    } | null>(null);
+    const [openCurvePicker, setOpenCurvePicker] = useState<SourcePlace | null>(
+        null
+    );
+    const [editedCurve, setEditedCurve] = useState<SourcePlace | null>(null);
+    // SF2 mode has no custom curves, and an undo can take the modulator away
+    const editedModulator = isSFe
+        ? modulatorList.find((m) => m.id === editedCurve?.id)
+        : undefined;
+    if (editedCurve && !editedModulator) {
+        // Or a redo would open the editor again
+        setEditedCurve(null);
+    }
     // Focusable, so a click on the empty area of a card keeps the keys here
     const rootRef = useRef<HTMLDivElement>(null);
     const numberButtons = useRef(new Map<number, HTMLButtonElement>());
@@ -135,9 +164,9 @@ export function ModulatorList({
     const isEditorCovered = useIsEditorCovered();
     // On a phone, back ends the selection before it closes the modulator layer. While the
     // navigator covers the editor, back closes the navigator first, as the user cannot see
-    // the selection it would end
+    // the selection it would end. The curve editor covers it too
     useBackHandler(
-        selectedCount > 0 && !isEditorCovered,
+        selectedCount > 0 && !isEditorCovered && !editedModulator,
         BACK_LEVELS.selection,
         () => {
             setSelectedIds(new Set());
@@ -317,11 +346,13 @@ export function ModulatorList({
 
     const newButton = <ModulatorNewButton onAdd={addModulator} />;
 
-    return (
+    const list = (
         <div
             className={"modulator_list"}
             ref={rootRef}
             tabIndex={-1}
+            // The curve editor covers it
+            inert={editedModulator !== undefined}
             onKeyDown={handleKeyDown}
         >
             {renderHeader?.(newButton)}
@@ -410,13 +441,14 @@ export function ModulatorList({
                             onOpenCurvePickerChange={(slot) =>
                                 setOpenCurvePicker(slot ? { id, slot } : null)
                             }
+                            onEditCurve={(slot) => setEditedCurve({ id, slot })}
                             isSelected={selectedIds.has(id)}
                             onSelect={(e) => handleSelect(e, id)}
                             isSFe={isSFe}
                             customCurves={customCurves}
                             getCustomCurve={getCustomCurve}
                             isOverridingDefault={defaultModulators.some((m) =>
-                                isSameModulator(m, mod, false)
+                                isSameModulator(m, mod, false, customCurves)
                             )}
                         />
                     );
@@ -454,5 +486,42 @@ export function ModulatorList({
                 })}
             </div>
         </div>
+    );
+
+    return (
+        <>
+            {list}
+            <Presence>
+                {editedModulator && editedCurve ? (
+                    <SourceCurveEditor
+                        // Another curve can open while the last one still slides away
+                        key={`${editedCurve.slot} ${editedCurve.id}`}
+                        source={editedModulator[`${editedCurve.slot}Source`]}
+                        isStereoPair={isStereoPair}
+                        isOnBothSources={
+                            editedModulator.primarySource.curveId ===
+                            editedModulator.secondarySource.curveId
+                        }
+                        customCurves={customCurves}
+                        getCustomCurve={getCustomCurve}
+                        shownView={shownView}
+                        mergeKey={`curve of ${editedCurve.slot} source ${editedCurve.id}`}
+                        onSourceChange={(change, mergeKey) =>
+                            replaceModulator(
+                                editedCurve.id,
+                                (copy) =>
+                                    change(
+                                        editedCurve.slot === "primary"
+                                            ? copy.primarySource
+                                            : copy.secondarySource
+                                    ),
+                                mergeKey
+                            )
+                        }
+                        onClose={() => setEditedCurve(null)}
+                    />
+                ) : null}
+            </Presence>
+        </>
     );
 }

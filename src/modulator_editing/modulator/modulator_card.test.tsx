@@ -43,6 +43,7 @@ function renderCard(layout: LayoutMode) {
                         getCustomCurve={() => undefined}
                         openCurvePicker={null}
                         onOpenCurvePickerChange={vi.fn()}
+                        onEditCurve={vi.fn()}
                         onChange={vi.fn()}
                         onDelete={vi.fn()}
                         onSelect={vi.fn()}

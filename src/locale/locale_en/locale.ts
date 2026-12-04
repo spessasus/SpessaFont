@@ -14,6 +14,7 @@ import { ClipboardLocale } from "./clipboard.ts";
 import { ContextMenuLocale } from "./context_menu.ts";
 import { ToolsLocale } from "./tools.ts";
 import { PhoneLocale } from "./phone.ts";
+import { CurveEditorLocale } from "./curve_editor.ts";
 
 /**
  *
@@ -107,6 +108,7 @@ export const localeEnglish = {
 
     menuBarLocale: MenuBarLocale,
     modulatorLocale: ModulatorLocale,
+    curveEditorLocale: CurveEditorLocale,
     generatorLocale: GeneratorLocale,
     bankInfo: BankInfoLocale,
     presetList: PresetListLocale,

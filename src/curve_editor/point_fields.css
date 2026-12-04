@@ -1,0 +1,24 @@
+.point_fields,
+.point_fields_title,
+.point_field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* The height of the fields, so the graph keeps its size when a point is selected */
+.point_fields {
+    gap: 1.5rem;
+    min-height: 2.5rem;
+    padding-inline-start: 3.5rem;
+}
+
+.point_fields_title button {
+    padding: 0.3rem 0.6rem;
+}
+
+.point_field input {
+    box-sizing: border-box;
+    width: 6rem;
+    text-align: end;
+}

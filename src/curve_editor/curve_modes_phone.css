@@ -1,0 +1,26 @@
+:root[data-layout="phone"] .curve_modes {
+    padding: 0 var(--phone-gutter);
+}
+
+/* At the end of the layer's header, as every row of height counts for the graph */
+:root[data-layout="phone"][data-orientation="landscape"] .curve_modes {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0;
+    /* The header of an overview panel is sticky, with 2 */
+    z-index: 3;
+    height: var(--phone-app-bar-height);
+}
+
+:root[data-layout="phone"] .curve_snap span {
+    display: none;
+}
+
+:root[data-layout="phone"] .curve_snap {
+    min-width: 0;
+}
+
+:root[data-layout="phone"] .curve_snap .pretty_input {
+    min-width: 0;
+    max-width: 100%;
+}

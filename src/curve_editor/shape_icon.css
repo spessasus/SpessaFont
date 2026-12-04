@@ -1,0 +1,8 @@
+.shape_icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: none;
+    stroke: var(--curve-color);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}

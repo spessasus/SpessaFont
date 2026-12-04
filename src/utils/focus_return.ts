@@ -1,7 +1,7 @@
 /**
  * Whether the focus fell to the page, which happens when the focused element is removed.
  */
-function isFocusLost() {
+export function isFocusLost() {
     const active = document.activeElement;
     return active === null || active === document.body;
 }

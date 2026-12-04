@@ -16,7 +16,7 @@ export const MenuBarLocale = {
             "Niektóre nazwy lub informacje o banku zawierają znaki spoza Latin-1 (np. ą, ż lub 日). " +
             "Pliki banków dźwięków nie mogą ich przechować, więc zostaną zapisane błędnie. Czy na pewno chcesz kontynuować?",
         warnSFeData:
-            "Ten bank dźwięków używa generatorów, modulatorów lub pętli SFe, które zapisują tylko pliki SFe. " +
+            "Ten bank dźwięków ma generatory, modulatory, pętle lub krzywe SFe, które zapisują tylko pliki SFe. " +
             "Zapis w formacie {{format}} je pominie. Czy na pewno chcesz kontynuować?",
         warnBankNumbers:
             "Niektóre zestawy perkusyjne ustawiają bank MSB lub LSB, albo niektóre presety ustawiają oba. " +
@@ -59,6 +59,7 @@ export const MenuBarLocale = {
         sample: "Narzędzia próbki"
     },
     history: {
+        addCurve: "Dodanie krzywej",
         addInstrument: "Dodanie instrumentu",
         addPreset: "Dodanie presetu",
         addSample: "Dodanie próbki",
@@ -68,11 +69,13 @@ export const MenuBarLocale = {
         changeFormat: "Zmiana formatu",
         changeSampleType: "Zmiana typu próbki",
         convertSamples: "Konwersja próbek",
+        deleteCurve: "Usunięcie krzywej",
         deleteInstrument: "Usunięcie instrumentu",
         deletePreset: "Usunięcie presetu",
         deleteSample: "Usunięcie próbki",
         deleteZone: "Usunięcie strefy",
         editBankInfo: "Edycja informacji o banku",
+        editCurve: "Edycja krzywej",
         editDefaultModulators: "Edycja domyślnych modulatorów",
         editGenerator: "Edycja generatora",
         editModulators: "Edycja modulatorów",

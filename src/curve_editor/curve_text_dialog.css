@@ -1,0 +1,7 @@
+/* Dialogs set their own font */
+.modal_dialog .curve_text {
+    box-sizing: border-box;
+    width: 100%;
+    font-family: "JetBrains Mono", "Monospaced", monospace;
+    resize: vertical;
+}

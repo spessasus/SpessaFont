@@ -3,12 +3,10 @@ import toast from "react-hot-toast";
 import type { BankSession } from "../core_backend/bank_session.ts";
 import type { SaveFormat } from "../core_backend/persistence.ts";
 import type { BankEditView } from "../core_backend/bank_view.ts";
-import {
-    createAutoLinkActions,
-    createRemoveUnusedActions
-} from "../core_backend/bank_maintenance.ts";
+import { createAutoLinkActions } from "../core_backend/bank_maintenance.ts";
 import { useSaveBank } from "../hooks/use_save_bank.ts";
 import { HISTORY_LABEL_KEYS } from "./history_label_keys.ts";
+import { removeUnusedElements } from "./remove_unused_command.ts";
 import { mergeDuplicateSamples } from "../sample_editor/merge_duplicates_command.ts";
 
 // One toast that each undo and redo replaces, holding Ctrl+Z would stack them otherwise
@@ -69,22 +67,8 @@ export function useBankCommands(
         if (session) void saveBank(session, format);
     };
 
-    const removeUnusedElements = () => {
-        if (!session) return;
-        const { actions, instrumentCount, sampleCount } =
-            createRemoveUnusedActions(session.document);
-        if (actions.length === 0) {
-            toast(t("soundBankLocale.nothingToRemove"));
-            return;
-        }
-        // The selection only changes if the selected element was removed
-        session.history.do(actions);
-        toast.success(
-            t("soundBankLocale.removedElements", {
-                instruments: instrumentCount,
-                samples: sampleCount
-            })
-        );
+    const removeUnusedElementsOfBank = () => {
+        if (session) removeUnusedElements(session, t);
     };
 
     const autoLinkSamples = () => {
@@ -114,7 +98,7 @@ export function useBankCommands(
         undo,
         redo,
         save,
-        removeUnusedElements,
+        removeUnusedElements: removeUnusedElementsOfBank,
         autoLinkSamples,
         mergeDuplicateSamples: mergeDuplicateSamplesOfBank
     };

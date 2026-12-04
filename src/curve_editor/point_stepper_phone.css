@@ -1,0 +1,14 @@
+/* The steppers line up below each other */
+:root[data-layout="phone"] .point_stepper {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    flex: 1;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+:root[data-layout="phone"] .point_stepper input {
+    flex: 0 1 6rem;
+    min-width: 0;
+}

@@ -544,6 +544,10 @@ export class ClipboardManager {
         return this.cellClipboard;
     }
 
+    /**
+     * The copies keep the bank's own custom curves, so a paste in the same bank shares them. A
+     * curve edited after the copy pastes into another bank as it is then.
+     */
     public copyModulators(mods: readonly Modulator[]) {
         this.modulatorClipboard = mods.map(Modulator.copyFrom.bind(Modulator));
         this.notify();

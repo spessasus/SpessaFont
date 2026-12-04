@@ -2,6 +2,7 @@
  * What an edit does, as the Edit menu names it ("Undo Rename Preset").
  */
 export type HistoryLabel =
+    | "addCurve"
     | "addInstrument"
     | "addPreset"
     | "addSample"
@@ -11,11 +12,13 @@ export type HistoryLabel =
     | "changeFormat"
     | "changeSampleType"
     | "convertSamples"
+    | "deleteCurve"
     | "deleteInstrument"
     | "deletePreset"
     | "deleteSample"
     | "deleteZone"
     | "editBankInfo"
+    | "editCurve"
     | "editDefaultModulators"
     | "editGenerator"
     | "editModulators"

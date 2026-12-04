@@ -25,6 +25,7 @@ import { useBankEditor } from "../bank_editor/bank_editor_context.ts";
 import { useBankSnapshot } from "../hooks/use_bank_snapshot.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import {
+    findEditedColumn,
     getModulatorColumns,
     getZoneColumns,
     type ZoneChildren,
@@ -49,6 +50,7 @@ import { PhoneGridSheets } from "./phone_grid_sheets.tsx";
 import { GeneratorTableBody } from "./generator_table_body.tsx";
 import { useViewBarSlot } from "../phone_shell/view_bar_slot.ts";
 import { getShownRows } from "./tools/element_rows.ts";
+import { isFocusLost } from "../utils/focus_return.ts";
 
 const NO_CELLS = new Set<number>();
 
@@ -86,7 +88,11 @@ export function GeneratorTable({
         session.store,
         (s) => s.views.defaultModulators
     );
-    const [editedZoneId, setEditedZoneId] = useState<number | null>(null);
+    // The zone whose modulators are edited, and the stereo partner that is edited with it
+    const [edited, setEdited] = useState<{
+        readonly zoneId: number;
+        readonly partnerId: number | undefined;
+    } | null>(null);
     const [cellSelection, setCellSelection] = useState<CellSelection | null>(
         null
     );
@@ -157,25 +163,34 @@ export function GeneratorTable({
     const getAllRowColumns = (generator: GeneratorType) =>
         generator === GeneratorTypes.pan ? allSplitColumns : allColumns;
 
-    // The edited zone may be gone after an undo, which closes the editor. A zone of a split
-    // pair stays open on its own when an edit gives it the same modulators as its partner.
-    // Forgetting the gone zone keeps a redo from opening the editor again
-    const editedColumn =
-        allModulatorColumns.find((c) => c.zone.id === editedZoneId) ??
-        allSplitColumns.find((c) => c.zone.id === editedZoneId);
-    if (editedZoneId !== null && !editedColumn) {
-        setEditedZoneId(null);
+    // An undo can remove the edited zone or split the edited pair, which closes the editor.
+    // Forgetting them keeps a redo from opening it again
+    const editedColumn = edited
+        ? findEditedColumn(
+              edited.zoneId,
+              edited.partnerId,
+              allModulatorColumns,
+              allSplitColumns
+          )
+        : undefined;
+    if (edited && !editedColumn) {
+        setEdited(null);
     }
+    // An edit can give the zone the modulators of its stereo partner, and the pair then has one
+    // cell, the one of its first zone
+    const getModulatorCellKey = (zoneId: number) =>
+        getModulatorKey(
+            allModulatorColumns.find((c) => c.linkedZone?.id === zoneId)?.zone
+                .id ?? zoneId
+        );
     if (editedColumn && layout !== "phone") {
         return (
             <ModulatorEditor
                 name={editedColumn.name}
                 column={editedColumn}
                 onClose={() => {
-                    const key = getModulatorKey(editedColumn.zone.id);
-                    focusOnMountRef.current = key;
-                    setActiveKey(key);
-                    setEditedZoneId(null);
+                    setActiveKey(getModulatorCellKey(editedColumn.zone.id));
+                    setEdited(null);
                 }}
                 element={element}
                 defaultModulators={isInstrument ? defaultModulators : []}
@@ -188,7 +203,16 @@ export function GeneratorTable({
     const openModulators = (zoneId: number) => {
         setCellSelection(null);
         phoneGrid.setIsZoneSheetOpen(false);
-        setEditedZoneId(zoneId);
+        setEdited({
+            zoneId,
+            partnerId: allModulatorColumns.find((c) => c.zone.id === zoneId)
+                ?.linkedZone?.id
+        });
+        if (layout !== "phone") {
+            // The editor replaces the table, which comes back with the focus here, also when an
+            // undo closes the editor
+            focusOnMountRef.current = getModulatorKey(zoneId);
+        }
     };
 
     const gridRows: GridRow[] =
@@ -294,7 +318,15 @@ export function GeneratorTable({
                         }
 
                         focusOnMountRef.current = null;
-                        findGridItem(table, key)?.focus();
+                        if (!isFocusLost()) {
+                            // An undo closed the editor while the focus was somewhere else
+                            return;
+                        }
+                        // The cell may be gone with its zone
+                        const item =
+                            findGridItem(table, key) ??
+                            findGridItem(table, tabKey);
+                        item?.focus();
                     }}
                     className={
                         "zone_table" + (phoneGrid.isOneZone ? " one_zone" : "")
@@ -399,13 +431,13 @@ export function GeneratorTable({
                             name={editedColumn.name}
                             column={editedColumn}
                             onClose={() => {
-                                const key = getModulatorKey(
+                                const key = getModulatorCellKey(
                                     editedColumn.zone.id
                                 );
                                 // The grid is inert until it renders without the layer
                                 flushSync(() => {
                                     setActiveKey(key);
-                                    setEditedZoneId(null);
+                                    setEdited(null);
                                 });
                                 findGridItem(tableRef.current, key)?.focus({
                                     preventScroll: true

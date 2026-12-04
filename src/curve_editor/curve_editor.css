@@ -1,0 +1,31 @@
+.curve_editor {
+    display: flex;
+    flex: 1;
+    gap: 1rem;
+    min-height: 0;
+    padding: 0 0.3rem 0.3rem;
+}
+
+.curve_editor_main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.curve_editor_side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: 22rem;
+    /* Room for the slider's thumb */
+    padding-inline-end: 0.5rem;
+    overflow-y: auto;
+}
+
+.curve_editor button:disabled,
+.curve_editor input:disabled {
+    cursor: default;
+    opacity: 0.5;
+}

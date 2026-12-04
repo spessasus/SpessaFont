@@ -26,8 +26,9 @@ export type HistoryActionGroup = HistoryAction[];
 
 /**
  * How close groups with the same merge key must follow each other to become one undo step.
+ * A held key repeats for the first time after up to 660 ms.
  */
-export const MERGE_WINDOW_MS = 500;
+export const MERGE_WINDOW_MS = 700;
 
 /**
  * Runs, undoes and redoes groups of actions on one document,

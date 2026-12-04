@@ -11,8 +11,13 @@ import {
     isOutsideLatin1
 } from "../../core_backend/latin1_text.ts";
 import { isBankNumberLostInSF2 } from "../../core_backend/sf2_bank_numbers.ts";
-import { hasZoneSFeData } from "../../core_backend/sfe_data.ts";
+import { findCurve } from "../../core_backend/find_curve.ts";
+import {
+    hasZoneSFeData,
+    isStandardCurve
+} from "../../core_backend/sfe_data.ts";
 import { getLostSFeDefaultModulators } from "../../core_backend/sf2_default_modulators.ts";
+import { countCurveUses } from "../../curve_editor/curve_uses.ts";
 import type { BankFormat } from "../../core_backend/bank_format.ts";
 import { isSameModulator } from "../../modulator_editing/same_modulator.ts";
 import { isLinkedModulator } from "../../modulator_editing/linked_modulator.ts";
@@ -51,9 +56,11 @@ export type BankIssue =
     | { kind: "cutName"; target: MirrorTarget }
     | { kind: "nonLatin1Name"; target: MirrorTarget }
     | { kind: "nonLatin1Info" }
+    | { kind: "nonLatin1Curve"; curveId: number; name: string }
     | { kind: "bankNumberLost"; presetId: number }
     | { kind: "sfeOnlyData"; target: MirrorTarget }
     | { kind: "sfeDefaultModulators" }
+    | { kind: "unusedCurves" }
     | { kind: "linkedModulator"; target: MirrorTarget };
 
 /**
@@ -92,11 +99,17 @@ function isSameGenerators(a: ZoneView, b: ZoneView) {
     );
 }
 
-function isSameModulators(a: ZoneView, b: ZoneView) {
+function isSameModulators(
+    a: ZoneView,
+    b: ZoneView,
+    customCurves: BankViews["customCurves"]
+) {
     return (
         a.modulators.length === b.modulators.length &&
         a.modulators.every((mod) =>
-            b.modulators.some((other) => isSameModulator(mod, other, true))
+            b.modulators.some((other) =>
+                isSameModulator(mod, other, true, customCurves)
+            )
         )
     );
 }
@@ -105,7 +118,10 @@ function isSameModulators(a: ZoneView, b: ZoneView) {
  * The first zone that repeats an earlier one: the same child, ranges, generators and modulators,
  * which plays the child twice the same way. A detuned copy (a chorus) differs in its generators.
  */
-function findDuplicateZone(zones: readonly ZoneView[]) {
+function findDuplicateZone(
+    zones: readonly ZoneView[],
+    customCurves: BankViews["customCurves"]
+) {
     return zones.find((zone, i) =>
         zones
             .slice(0, i)
@@ -115,7 +131,7 @@ function findDuplicateZone(zones: readonly ZoneView[]) {
                     isSameRange(earlier.keyRange, zone.keyRange) &&
                     isSameRange(earlier.velocityRange, zone.velocityRange) &&
                     isSameGenerators(earlier, zone) &&
-                    isSameModulators(earlier, zone)
+                    isSameModulators(earlier, zone, customCurves)
             )
     );
 }
@@ -147,12 +163,13 @@ function checkZones(
         readonly zones: readonly ZoneView[];
     },
     getChildName: (id: number) => string,
-    isSFe: boolean
+    isSFe: boolean,
+    customCurves: BankViews["customCurves"]
 ) {
     if (element.zones.length === 0) {
         issues.push({ kind: "emptyElement", target });
     }
-    const duplicate = findDuplicateZone(element.zones);
+    const duplicate = findDuplicateZone(element.zones, customCurves);
     if (duplicate?.childId !== undefined) {
         issues.push({
             kind: "duplicateZone",
@@ -190,9 +207,31 @@ export function checkBank(
     }
     if (
         !isSFe &&
-        getLostSFeDefaultModulators(views.defaultModulators).length > 0
+        getLostSFeDefaultModulators(
+            views.defaultModulators,
+            (source) =>
+                findCurve(views.customCurves, source.curveId)?.points ?? []
+        ).length > 0
     ) {
         issues.push({ kind: "sfeDefaultModulators" });
+    }
+    if (isSFe) {
+        // Only SFe files have the names of curves
+        for (const { id, name } of views.customCurves) {
+            if (isOutsideLatin1(name)) {
+                issues.push({ kind: "nonLatin1Curve", curveId: id, name });
+            }
+        }
+    } else {
+        // The elements that use the others are listed
+        const uses = countCurveUses(views);
+        if (
+            views.customCurves.some(
+                (c) => !uses.has(c.id) && !isStandardCurve(c)
+            )
+        ) {
+            issues.push({ kind: "unusedCurves" });
+        }
     }
 
     const byPatch = new Map<string, number[]>();
@@ -209,7 +248,8 @@ export function checkBank(
             target,
             preset,
             (childId) => views.instruments.get(childId)?.name ?? "",
-            isSFe
+            isSFe,
+            views.customCurves
         );
         if (!isSFe && isBankNumberLostInSF2(preset)) {
             issues.push({ kind: "bankNumberLost", presetId: id });
@@ -236,7 +276,8 @@ export function checkBank(
             target,
             instrument,
             (childId) => views.samples.get(childId)?.name ?? "",
-            isSFe
+            isSFe,
+            views.customCurves
         );
         checkNames(issues, target, instrument.name, isSFe);
     }

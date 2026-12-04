@@ -29,7 +29,7 @@ export const BankInfoLocale = {
         sf2: "SoundFont 2",
         sfe: "SFe",
         hideSFeData:
-            "Ten bank używa generatorów lub modulatorów SFe. Tryb SoundFont 2 ukrywa je, ale zapis jako cokolwiek innego niż SFe bezpowrotnie je usuwa!",
+            "Ten bank ma generatory, modulatory lub krzywe SFe. Tryb SoundFont 2 ukrywa je, ale zapis jako cokolwiek innego niż SFe bezpowrotnie je usuwa!",
         switchToSF2: "Przełącz na SoundFont 2",
         twinPaste:
             "Dodawane elementy grają CC 71 (rezonans) inaczej w banku SoundFont 2. Przekonwertować bank {{name}} na SFe, aby zachować ich brzmienie?",
@@ -61,6 +61,10 @@ export const BankInfoLocale = {
         nonLatin1Name: "Ma znaki, których zapisane pliki nie zachowają:",
         nonLatin1Info:
             "Informacje o banku mają znaki, których zapisane pliki nie zachowają.",
+        nonLatin1Curve:
+            "Krzywa {{name}} ma znaki, których zapisane pliki nie zachowają.",
+        unusedCurves:
+            "Nic nie używa części własnych krzywych, które zachowuje tylko zapis SFe.",
         bankNumberLost: "Ma numery banku, które zapis SF2 lub SF3 zmieni:",
         sfeOnlyData:
             "Używa generatorów, modulatorów lub pętli SFe, które zachowuje tylko zapis SFe:",

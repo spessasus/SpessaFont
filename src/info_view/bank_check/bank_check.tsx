@@ -2,13 +2,12 @@ import "./bank_check.css";
 import "./bank_check_phone.css";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import toast from "react-hot-toast";
 import type { BankViews } from "../../core_backend/entity_views.ts";
 import type { MirrorTarget } from "../../synth_host/bank_mirror.ts";
 import { useBankEditor } from "../../bank_editor/bank_editor_context.ts";
 import { useBankSnapshot } from "../../hooks/use_bank_snapshot.ts";
 import { useEntityLookup } from "../../hooks/use_entity_lookup.ts";
-import { createRemoveUnusedActions } from "../../core_backend/bank_maintenance.ts";
+import { removeUnusedElements } from "../../menu_bar/remove_unused_command.ts";
 import { EditSampleAction } from "../../sample_editor/edit_sample_action.ts";
 import {
     type BankIssue,
@@ -82,17 +81,22 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
         }
 
         case "nonLatin1Info":
-        case "sfeDefaultModulators": {
+        case "nonLatin1Curve":
+        case "sfeDefaultModulators":
+        case "unusedCurves": {
             return [];
         }
     }
 }
 
 /**
- * An issue is one kind of problem of its elements, which makes it unique.
+ * An issue is one kind of problem of its elements or its curve, which makes it unique.
  */
 function getIssueKey(issue: BankIssue) {
-    const ids = getTargets(issue).map((target) => target.id);
+    const ids =
+        issue.kind === "nonLatin1Curve"
+            ? [issue.curveId]
+            : getTargets(issue).map((target) => target.id);
     return `${issue.kind}-${ids.join("-")}`;
 }
 
@@ -198,6 +202,16 @@ export function BankCheck({ issues }: BankCheckProps) {
                 return t("bankInfo.check.nonLatin1Info");
             }
 
+            case "nonLatin1Curve": {
+                return t("bankInfo.check.nonLatin1Curve", {
+                    name: issue.name
+                });
+            }
+
+            case "unusedCurves": {
+                return t("bankInfo.check.unusedCurves");
+            }
+
             case "bankNumberLost": {
                 return t("bankInfo.check.bankNumberLost");
             }
@@ -245,21 +259,11 @@ export function BankCheck({ issues }: BankCheckProps) {
         ]);
     };
 
-    const removeUnused = () => {
-        const { actions, instrumentCount, sampleCount } =
-            createRemoveUnusedActions(session.document);
-        // Run without the focus hint, so the overview stays shown
-        session.history.do(actions);
-        toast.success(
-            t("soundBankLocale.removedElements", {
-                instruments: instrumentCount,
-                samples: sampleCount
-            })
-        );
-    };
-
     const hasUnused = issues.some(
-        (i) => i.kind === "unusedInstrument" || i.kind === "unusedSample"
+        (i) =>
+            i.kind === "unusedInstrument" ||
+            i.kind === "unusedSample" ||
+            i.kind === "unusedCurves"
     );
     const groups = groupByKind(issues);
     return (
@@ -275,7 +279,7 @@ export function BankCheck({ issues }: BankCheckProps) {
                 <button
                     type={"button"}
                     className={"pretty_button responsive_button"}
-                    onClick={removeUnused}
+                    onClick={() => removeUnusedElements(session, t)}
                 >
                     {t("menuBarLocale.edit.removeUnusedElements")}
                 </button>

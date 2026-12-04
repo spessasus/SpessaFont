@@ -71,6 +71,11 @@ export function useBankEditorModel(
     const [playRequest, setPlayRequest] = useState(0);
     const [equalizer, setEqualizer] = useState(DEFAULT_EQUALIZER_STATE);
     const [infoPanel, setInfoPanel] = useState<InfoPanel>("info");
+    const isSFe = useBankSnapshot(session.store, (s) => s.format === "sfe");
+    // SF2 mode has no custom curves, and a switch back to SFe should not open the panel by itself
+    if (infoPanel === "curves" && !isSFe) {
+        setInfoPanel("info");
+    }
     const [storedSection, setStoredSection] = useState<StoredSampleSection>();
     const shownSampleId =
         view instanceof BasicSample ? getObjectId(view) : undefined;

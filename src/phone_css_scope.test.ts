@@ -5,7 +5,6 @@ const files = import.meta.glob<string>(
         "./**/*_phone.css",
         "./index_phone.css",
         "./context_menu/action_sheet.css",
-        "./fancy_inputs/segmented_control/segmented_control.css",
         "./fancy_inputs/stepper_button/stepper_button.css",
         "./menu_list/selection_mode/selection_mode.css",
         "./phone_shell/**/*.css"

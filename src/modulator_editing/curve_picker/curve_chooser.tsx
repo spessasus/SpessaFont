@@ -18,6 +18,10 @@ interface CurveChooserProps {
     pickClassName: string;
     onPick: (c: SpessaFontModulatorCurveType) => void;
     onChange: (c: SpessaFontModulatorCurveType) => void;
+    /**
+     * Opens the source's curve in the curve editor.
+     */
+    onEdit: () => void;
 }
 
 /**
@@ -30,7 +34,8 @@ export function CurveChooser({
     gridClassName,
     pickClassName,
     onPick,
-    onChange
+    onChange,
+    onEdit
 }: CurveChooserProps) {
     const { t } = useTranslation();
     // The picker mounts each time it opens, so it starts on the kind the source uses
@@ -72,6 +77,13 @@ export function CurveChooser({
                     />
                 </div>
             )}
+            <button
+                type="button"
+                className="pretty_button hover_brightness responsive_button curve_chooser_edit"
+                onClick={onEdit}
+            >
+                {t("modulatorLocale.curves.edit")}
+            </button>
         </div>
     );
 }

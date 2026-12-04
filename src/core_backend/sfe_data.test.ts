@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    CustomCurve,
     type GeneratorType,
     GeneratorTypes,
     MIDIControllers,
@@ -54,6 +55,21 @@ describe("hasSFeOnlyData", () => {
         const defaultModulator = Modulator.copyFrom(bank.defaultModulators[0]);
         defaultModulator.destination = GeneratorTypes.gain;
         bank.defaultModulators = [...bank.defaultModulators, defaultModulator];
+        expect(hasSFeOnlyData(bank)).toBe(true);
+    });
+
+    it("finds a curve that no modulator uses yet", () => {
+        const { bank } = createTestSession().document;
+        expect(bank.customCurves.length).toBeGreaterThan(0);
+        bank.addCustomCurves(
+            new CustomCurve(
+                [
+                    { x: 0, y: 5 },
+                    { x: 16_384, y: 100 }
+                ],
+                "New curve"
+            )
+        );
         expect(hasSFeOnlyData(bank)).toBe(true);
     });
 

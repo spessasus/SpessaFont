@@ -16,6 +16,7 @@ interface CurveSheetProps {
     customCurves: readonly CustomCurveView[];
     onPick: (c: SpessaFontModulatorCurveType) => void;
     onChange: (c: SpessaFontModulatorCurveType) => void;
+    onEdit: () => void;
     onClose: () => void;
 }
 
@@ -30,6 +31,7 @@ export function CurveSheet({
     customCurves,
     onPick,
     onChange,
+    onEdit,
     onClose
 }: CurveSheetProps) {
     return (
@@ -43,6 +45,7 @@ export function CurveSheet({
                         pickClassName={PICK_CLASS}
                         onPick={onPick}
                         onChange={onChange}
+                        onEdit={onEdit}
                     />
                 </div>
             ) : (

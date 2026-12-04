@@ -1,11 +1,15 @@
 import {
+    CustomCurve,
+    type CustomCurvePoint,
     GeneratorTypes,
     MIDIControllers,
     Modulator,
+    type ModulatorSource,
     SPESSASYNTH_DEFAULT_MODULATORS
 } from "spessasynth_core";
+import { isSamePoints } from "../curve_editor/curve_points.ts";
 import { isSFeModulator } from "./sfe_data.ts";
-import type { ModulatorLike, SourceLike } from "./modulator_like.ts";
+import type { ModulatorLike } from "./modulator_like.ts";
 import {
     hasOwnDefaultModulators,
     isStandardList
@@ -78,12 +82,38 @@ export function getSF2DefaultModulators(defaults: readonly Modulator[]) {
             ) ||
             isRestored(m)
     );
-    const added = SPESSASYNTH_DEFAULT_MODULATORS.filter(
+    return [...kept, ...getMissingDefaults(kept, isRestored)];
+}
+
+/**
+ * Whether the modulator is the standard one with another curve, polarity or amount source. Core
+ * takes the two as different modulators and plays both, while of two that only differ in the
+ * amount it plays the last one.
+ */
+function isOwnVersion(standard: Modulator, m: Modulator) {
+    return (
+        standard.destination === m.destination &&
+        standard.primarySource.isCC === m.primarySource.isCC &&
+        standard.primarySource.index === m.primarySource.index &&
+        !Modulator.isIdentical(standard, m)
+    );
+}
+
+/**
+ * Copies of the wanted standard default modulators that the list lacks. The bank's own version of
+ * one stands in for it, or the controller would act twice.
+ */
+function getMissingDefaults(
+    defaults: readonly Modulator[],
+    isWanted: (standard: Modulator) => boolean
+) {
+    return SPESSASYNTH_DEFAULT_MODULATORS.filter(
         (d) =>
-            isRestored(d) &&
-            kept.every((m) => !Modulator.isIdentical(d, m, true))
+            isWanted(d) &&
+            defaults.every(
+                (m) => !Modulator.isIdentical(d, m, true) && !isOwnVersion(d, m)
+            )
     ).map((d) => Modulator.copyFrom(d));
-    return [...kept, ...added];
 }
 
 /**
@@ -91,44 +121,49 @@ export function getSF2DefaultModulators(defaults: readonly Modulator[]) {
  * missing.
  */
 export function getMissingHiddenDefaults(defaults: readonly Modulator[]) {
-    return SPESSASYNTH_DEFAULT_MODULATORS.filter(
-        (d) =>
-            isSFeModulator(d) &&
-            defaults.every((m) => !Modulator.isIdentical(d, m, true))
-    ).map((d) => Modulator.copyFrom(d));
+    return getMissingDefaults(defaults, (d) => isSFeModulator(d));
 }
 
-function isSameSource(a: SourceLike, b: SourceLike) {
-    return (
-        a.index === b.index &&
-        a.isCC === b.isCC &&
-        a.isBipolar === b.isBipolar &&
-        a.isNegative === b.isNegative &&
-        a.curveType === b.curveType
-    );
-}
-
-function isStandardShape(standard: Modulator, m: ModulatorLike) {
-    return (
-        standard.destination === m.destination &&
-        standard.transformAmount === m.transformAmount &&
-        standard.transformType === m.transformType &&
-        isSameSource(standard.primarySource, m.primarySource) &&
-        isSameSource(standard.secondarySource, m.secondarySource)
-    );
+/**
+ * The points of the source's custom curve, none for a built-in one.
+ */
+export function getSourcePoints({
+    curve
+}: ModulatorSource): readonly CustomCurvePoint[] {
+    return curve instanceof CustomCurve ? curve.points : [];
 }
 
 /**
  * The default modulators an SF2 save loses, SFe data the bank check and SF2 mode warn about.
  * The standard ones come back when the list writes no DMOD chunk, and otherwise the ones core
- * restores for that list. It takes views too, so the points of a custom curve are not compared,
- * only core can tell a changed curve. A twin counts too, the exception for twins is for zones.
+ * restores for that list. A twin counts too, the exception for twins is for zones.
+ * @param defaults the list, of core modulators or views
+ * @param getPoints gives the points of a source's custom curve, `getSourcePoints` for core's
  */
 export function getLostSFeDefaultModulators<T extends ModulatorLike>(
-    defaults: readonly T[]
+    defaults: readonly T[],
+    getPoints: (
+        source: T["primarySource"] | T["secondarySource"]
+    ) => readonly CustomCurvePoint[]
 ) {
+    const isSameSource = (
+        standard: ModulatorSource,
+        source: T["primarySource"] | T["secondarySource"]
+    ) =>
+        standard.index === source.index &&
+        standard.isCC === source.isCC &&
+        standard.isBipolar === source.isBipolar &&
+        standard.isNegative === source.isNegative &&
+        standard.curveType === source.curveType &&
+        isSamePoints(getSourcePoints(standard), getPoints(source));
+    const isStandard = (standard: Modulator, m: T) =>
+        standard.destination === m.destination &&
+        standard.transformAmount === m.transformAmount &&
+        standard.transformType === m.transformType &&
+        isSameSource(standard.primarySource, m.primarySource) &&
+        isSameSource(standard.secondarySource, m.secondarySource);
     // The standard list writes no DMOD chunk and comes back whole
-    if (isStandardList(defaults, isStandardShape)) {
+    if (isStandardList(defaults, isStandard)) {
         return [];
     }
     const isRestored = getRestoreRule(defaults);
@@ -137,7 +172,7 @@ export function getLostSFeDefaultModulators<T extends ModulatorLike>(
             isSFeModulator(m) &&
             (!isRestored(m) ||
                 SPESSASYNTH_DEFAULT_MODULATORS.every(
-                    (standard) => !isStandardShape(standard, m)
+                    (standard) => !isStandard(standard, m)
                 ))
     );
 }

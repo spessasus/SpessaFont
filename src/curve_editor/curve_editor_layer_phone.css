@@ -1,0 +1,9 @@
+:root[data-layout="phone"] .curve_editor_layer {
+    gap: 0;
+    animation: phone_push_in var(--phone-enter-time) var(--phone-ease-enter);
+}
+
+:root[data-layout="phone"] .curve_editor_layer[data-state="closing"] {
+    animation: phone_push_out var(--phone-exit-time) var(--phone-ease-exit)
+        forwards;
+}

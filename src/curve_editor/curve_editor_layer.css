@@ -1,0 +1,29 @@
+/* Over everything of the list it covers, the open curve options too */
+.curve_editor_layer {
+    position: absolute;
+    inset: 0;
+    z-index: 101;
+    display: flex;
+    flex-direction: column;
+    gap: var(--flex-gap);
+    min-height: 0;
+    background: var(--darker-color-start);
+    outline: none;
+}
+
+/* The modulator editor's close button is under the layer, where the Tab key would still find it */
+.zone_modulators:has(> .curve_editor_layer[data-state="open"]) > .close {
+    display: none;
+}
+
+.curve_editor_header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.3rem;
+}
+
+.curve_editor_header h2 {
+    flex: 1;
+    text-align: start;
+}

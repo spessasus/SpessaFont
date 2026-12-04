@@ -17,7 +17,7 @@ import {
     type SampleStoredData,
     type SampleType
 } from "spessasynth_core";
-import { getObjectId } from "../utils/object_id.ts";
+import { getObjectId, shareObjectId } from "../utils/object_id.ts";
 import type { BankEntity } from "./bank_view.ts";
 import type { ElementList } from "./change_set.ts";
 import { isRecord } from "../utils/is_record.ts";
@@ -35,7 +35,8 @@ export interface RangeView {
 }
 
 /**
- * A custom curve of the bank (SFe). Every source that uses the curve holds the same view.
+ * A custom curve of the bank (SFe). The sources that use it refer to it by id, as one curve can
+ * have thousands of them.
  */
 export interface CustomCurveView {
     readonly id: number;
@@ -50,9 +51,9 @@ export interface ModulatorSourceView {
     readonly isNegative: boolean;
     readonly curveType: ModulatorCurveType;
     /**
-     * Set when the curve type is custom and the source has its curve.
+     * Set when the curve type is custom and the source has its curve (see `findCurve`).
      */
-    readonly curve: CustomCurveView | undefined;
+    readonly curveId: number | undefined;
 }
 
 export interface ModulatorView {
@@ -198,7 +199,7 @@ const CURVE_VIEWS = new WeakMap<CustomCurve, CustomCurveView>();
 
 /**
  * One view per curve, replaced when its name or its points change (core replaces the frozen
- * points array on a change), so the views that use it share it.
+ * points array on a change).
  */
 function buildCurveView(curve: CustomCurve) {
     const previous = CURVE_VIEWS.get(curve);
@@ -211,6 +212,8 @@ function buildCurveView(curve: CustomCurve) {
         points: curve.points
     };
     freezeNew(view);
+    // A list of curves keeps the row of an edited one, with the focus
+    shareObjectId(curve, view);
     CURVE_VIEWS.set(curve, view);
     return view;
 }
@@ -223,7 +226,7 @@ function buildSource(source: ModulatorSource) {
         isBipolar: source.isBipolar,
         isNegative: source.isNegative,
         curveType: source.curveType,
-        curve: curve instanceof CustomCurve ? buildCurveView(curve) : undefined
+        curveId: curve instanceof CustomCurve ? getObjectId(curve) : undefined
     };
 }
 

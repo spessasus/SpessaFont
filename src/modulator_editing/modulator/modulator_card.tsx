@@ -3,6 +3,7 @@ import type {
     CustomCurveView,
     ModulatorView as ModulatorData
 } from "../../core_backend/entity_views.ts";
+import { findCurve } from "../../core_backend/find_curve.ts";
 import type * as React from "react";
 import type { Ref } from "react";
 import "./modulator.css";
@@ -48,6 +49,7 @@ interface ModulatorCardProps {
      */
     openCurvePicker: ModulatorSourceSlot | null;
     onOpenCurvePickerChange: (slot: ModulatorSourceSlot | null) => void;
+    onEditCurve: (slot: ModulatorSourceSlot) => void;
     /**
      * Receives the change, which the list applies to a copy of the modulator. The modulator
      * itself is never changed. A change with a merge key makes one undo step with the previous
@@ -121,6 +123,7 @@ export function ModulatorCard({
     getCustomCurve,
     openCurvePicker,
     onOpenCurvePickerChange,
+    onEditCurve,
     onChange,
     onDelete,
     onSelect
@@ -167,12 +170,14 @@ export function ModulatorCard({
         {
             slot: "primary",
             source: mod.primarySource,
+            curve: findCurve(customCurves, mod.primarySource.curveId),
             sourceLabel: t("modulatorLocale.primarySource"),
             curveLabel: t("modulatorLocale.primaryCurve")
         },
         {
             slot: "secondary",
             source: mod.secondarySource,
+            curve: findCurve(customCurves, mod.secondarySource.curveId),
             sourceLabel: t("modulatorLocale.secondarySource"),
             curveLabel: t("modulatorLocale.secondaryCurve")
         }
@@ -217,7 +222,7 @@ export function ModulatorCard({
                 ))}
             </div>
             <div className={"source_pair"}>
-                {sources.map(({ slot, source, curveLabel }) => (
+                {sources.map(({ slot, source, curve, curveLabel }) => (
                     <CurvePicker
                         key={slot}
                         label={curveLabel}
@@ -229,13 +234,14 @@ export function ModulatorCard({
                             curveType: source.curveType,
                             bipolar: source.isBipolar,
                             positive: !source.isNegative,
-                            points: source.curve?.points,
-                            name: source.curve?.name,
-                            id: source.curve?.id
+                            points: curve?.points,
+                            name: curve?.name,
+                            id: curve?.id
                         }}
                         isSFe={isSFe}
                         customCurves={customCurves}
                         onChange={getCurveSetter(slot)}
+                        onEdit={() => onEditCurve(slot)}
                     />
                 ))}
             </div>

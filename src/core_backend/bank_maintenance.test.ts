@@ -1,13 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { BasicInstrument, EmptySample, SampleTypes } from "spessasynth_core";
+import {
+    BasicInstrument,
+    CustomCurve,
+    EmptySample,
+    GeneratorTypes,
+    Modulator,
+    ModulatorSource,
+    SampleTypes
+} from "spessasynth_core";
 import {
     createTestSession,
-    expectRoundTrip
+    expectRoundTrip,
+    publishSetUp
 } from "../test_utils/bank_fixture.ts";
 import {
     createAutoLinkActions,
     createRemoveUnusedActions
 } from "./bank_maintenance.ts";
+
+function curveModulators(curve: CustomCurve) {
+    return [
+        new Modulator(
+            new ModulatorSource(0, curve),
+            new ModulatorSource(),
+            GeneratorTypes.fineTune,
+            50,
+            0
+        )
+    ];
+}
 
 describe("createRemoveUnusedActions", () => {
     it("removes unused instruments, then samples that only they used", () => {
@@ -22,7 +43,7 @@ describe("createRemoveUnusedActions", () => {
         document.addInstrument(unusedInstrument);
 
         const { actions, instrumentCount, sampleCount } =
-            createRemoveUnusedActions(document);
+            createRemoveUnusedActions(session);
         expect(instrumentCount).toBe(1);
         expect(sampleCount).toBe(1);
 
@@ -48,7 +69,7 @@ describe("createRemoveUnusedActions", () => {
         expect(left.useCount).toBeGreaterThan(0);
 
         const { actions, instrumentCount, sampleCount } =
-            createRemoveUnusedActions(session.document);
+            createRemoveUnusedActions(session);
         expect(instrumentCount).toBe(1);
         expect(sampleCount).toBe(0);
         session.history.do(actions);
@@ -57,9 +78,40 @@ describe("createRemoveUnusedActions", () => {
         expect(left.linkedSample).toBe(right);
     });
 
+    it("removes the custom curves that only removed instruments used", () => {
+        const session = createTestSession();
+        const { document } = session;
+        const [used, removed, unused] = ["Used", "Removed", "Unused"].map(
+            (name) =>
+                new CustomCurve(
+                    [
+                        { x: 0, y: 0 },
+                        { x: 16_384, y: 100 }
+                    ],
+                    name
+                )
+        );
+        document.bank.addCustomCurves(used, removed, unused);
+        document.instruments[0].zones[0].setModulators(curveModulators(used));
+        const instrument = new BasicInstrument();
+        instrument.createZone(document.samples[0]);
+        instrument.zones[0].setModulators(curveModulators(removed));
+        document.addInstrument(instrument);
+        publishSetUp(session);
+
+        const { actions, curveCount } = createRemoveUnusedActions(session);
+        expect(curveCount).toBe(2);
+        expectRoundTrip(session, actions);
+        const { customCurves } = document.bank;
+        expect(customCurves).toContain(used);
+        expect(customCurves).not.toContain(removed);
+        expect(customCurves).not.toContain(unused);
+        expect(session.history.state.undoLabel).toBe("deleteInstrument");
+    });
+
     it("returns no actions for a bank without unused elements", () => {
         const session = createTestSession();
-        expect(createRemoveUnusedActions(session.document).actions).toEqual([]);
+        expect(createRemoveUnusedActions(session).actions).toEqual([]);
     });
 });
 

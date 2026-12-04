@@ -184,7 +184,7 @@ export function useSaveBank() {
         if (session.has24BitSamples) {
             warnings.push(t("menuBarLocale.file.warn24Bit"));
         }
-        if (hasTextOutsideLatin1(bank)) {
+        if (hasTextOutsideLatin1(bank, target === "sf4")) {
             warnings.push(t("menuBarLocale.file.warnText"));
         }
         return warnings;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { type ComponentType, type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     act,
@@ -8,14 +9,17 @@ import {
     screen
 } from "@testing-library/react";
 import { GeneratorTypes, Modulator, ModulatorSource } from "spessasynth_core";
+import { BankEditorContext } from "../../bank_editor/bank_editor_context.ts";
 import { buildModulatorView } from "../../core_backend/entity_views.ts";
 import { ClipboardContext } from "../../clipboard/clipboard_context.ts";
 import { ClipboardManager } from "../../core_backend/clipboard_manager.ts";
+import { DialogsContext } from "../../dialogs/dialogs_context.ts";
 import { LayoutContext } from "../../layout/layout_context.ts";
 import { BackStackContext } from "../../phone_shell/back_stack_context.ts";
 import { BackStack } from "../../phone_shell/back_stack.ts";
 import { PhoneShellContext } from "../../phone_shell/phone_shell_context.ts";
 import { INITIAL_PHONE_SHELL_STATE } from "../../phone_shell/phone_shell_state.ts";
+import { createTestSession } from "../../test_utils/bank_fixture.ts";
 import { createShellContext } from "../../test_utils/shell_context.ts";
 import { TranslatedOptionsContext } from "../../utils/translated_options/translated_options_context.ts";
 import { ModulatorList } from "./modulator_list.tsx";
@@ -32,7 +36,38 @@ function createModulator() {
     );
 }
 
-function renderList(layout: "phone" | "desktop" = "phone", count = 1) {
+/**
+ * What the curve editor needs besides the list's own contexts.
+ */
+function BankProviders({ children }: { children: ReactNode }) {
+    const [session] = useState(() => createTestSession());
+    return (
+        <BankEditorContext
+            value={{
+                session,
+                apply: vi.fn(),
+                setView: vi.fn(),
+                playSample: vi.fn()
+            }}
+        >
+            <DialogsContext
+                value={{
+                    pickElement: () => Promise.resolve(undefined),
+                    askNumber: () => Promise.resolve(undefined),
+                    openDialog: () => Promise.resolve(undefined)
+                }}
+            >
+                {children}
+            </DialogsContext>
+        </BankEditorContext>
+    );
+}
+
+function renderList(
+    layout: "phone" | "desktop" = "phone",
+    count = 1,
+    wrapper?: ComponentType<{ children: ReactNode }>
+) {
     const modulators = Array.from({ length: count }, () => createModulator());
     const stack = new BackStack();
     render(
@@ -58,11 +93,13 @@ function renderList(layout: "phone" | "desktop" = "phone", count = 1) {
                             isSFe={true}
                             customCurves={[]}
                             getCustomCurve={() => undefined}
+                            shownView={"info"}
                         />
                     </TranslatedOptionsContext>
                 </ClipboardContext>
             </BackStackContext>
-        </LayoutContext>
+        </LayoutContext>,
+        { wrapper }
     );
     return stack;
 }
@@ -102,6 +139,7 @@ function renderInShell(isCoveringEditor: boolean) {
                                 isSFe={true}
                                 customCurves={[]}
                                 getCustomCurve={() => undefined}
+                                shownView={"info"}
                             />
                         </TranslatedOptionsContext>
                     </ClipboardContext>
@@ -115,6 +153,22 @@ function renderInShell(isCoveringEditor: boolean) {
     fireEvent.click(first);
     expect(first.getAttribute("aria-pressed")).toBe("true");
     return { stack, first };
+}
+
+/**
+ * Opens the curve editor for the primary source of the only modulator shown.
+ * @returns the button of the curve picker it was opened from
+ */
+function openCurveEditor() {
+    const curve = screen.getByRole("button", {
+        name: /^modulatorLocale.primaryCurve/
+    });
+    fireEvent.click(curve);
+    fireEvent.click(
+        screen.getByRole("button", { name: "modulatorLocale.curves.edit" })
+    );
+    expect(screen.queryByRole("application")).not.toBeNull();
+    return curve;
 }
 
 function getActionNames() {
@@ -323,6 +377,7 @@ describe("ModulatorList", () => {
                                 isSFe={false}
                                 customCurves={[]}
                                 getCustomCurve={() => undefined}
+                                shownView={"info"}
                             />
                         </TranslatedOptionsContext>
                     </ClipboardContext>
@@ -340,6 +395,46 @@ describe("ModulatorList", () => {
         );
         fireEvent.click(screen.getByRole("button", { name: "delete" }));
         expect(onChange).toHaveBeenCalledWith([sfeModulator], undefined);
+    });
+
+    it("opens the curve editor over the inert list until Back closes it", () => {
+        renderList("desktop", 1, BankProviders);
+        const curve = openCurveEditor();
+        const list = document.querySelector(".modulator_list");
+        expect(list?.hasAttribute("inert")).toBe(true);
+        expect(document.activeElement).toBe(screen.getByRole("application"));
+
+        fireEvent.click(
+            screen.getByRole("button", { name: /curveEditorLocale.back/ })
+        );
+        expect(screen.queryByRole("application")).toBeNull();
+        expect(list?.hasAttribute("inert")).toBe(false);
+        expect(document.activeElement).toBe(curve);
+    });
+
+    it("closes the curve editor on a phone's back press before it ends the selection", () => {
+        const stack = renderList("phone", 1, BankProviders);
+        const numberButton = screen.getByRole("button", {
+            name: "modulatorLocale.modulatorNumber"
+        });
+        fireEvent.click(numberButton);
+        const summary = document.querySelector(".modulator_summary_toggle");
+        if (!summary) {
+            throw new Error("No summary row.");
+        }
+        fireEvent.click(summary);
+        openCurveEditor();
+
+        act(() => {
+            stack.handleBack();
+        });
+        expect(screen.queryByRole("application")).toBeNull();
+        expect(numberButton.getAttribute("aria-pressed")).toBe("true");
+
+        act(() => {
+            stack.handleBack();
+        });
+        expect(numberButton.getAttribute("aria-pressed")).toBe("false");
     });
 
     it("keeps the cards on desktop", () => {

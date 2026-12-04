@@ -1,0 +1,3 @@
+:root[data-layout="phone"] .curve_tools_note {
+    font-size: var(--phone-text-body);
+}

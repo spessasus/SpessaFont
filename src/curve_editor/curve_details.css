@@ -1,0 +1,18 @@
+.curve_details_uses {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    justify-content: space-between;
+}
+
+.curve_details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.curve_details .pretty_input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}

@@ -4,10 +4,11 @@ export const BACK_LEVELS = {
     drillDown: 2,
     overviewPanel: 3,
     modulatorLayer: 4,
-    closeNavigator: 5,
-    selection: 6,
-    settings: 7,
-    transient: 8
+    curveEditor: 5,
+    closeNavigator: 6,
+    selection: 7,
+    settings: 8,
+    transient: 9
 } as const;
 export type BackLevel = (typeof BACK_LEVELS)[keyof typeof BACK_LEVELS];
 
@@ -80,6 +81,7 @@ export function hasBackBehindNavigator(stack: BackStack) {
     return stack.hasActive([
         BACK_LEVELS.drillDown,
         BACK_LEVELS.overviewPanel,
-        BACK_LEVELS.modulatorLayer
+        BACK_LEVELS.modulatorLayer,
+        BACK_LEVELS.curveEditor
     ]);
 }

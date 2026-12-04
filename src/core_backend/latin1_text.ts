@@ -46,11 +46,13 @@ export function hasInfoTextOutsideLatin1(info: Readonly<SoundBankInfoData>) {
  * spessasynth_core writes every text as one byte per character, so these come back wrong
  * in SF2, SF3, SFe and DLS files. A UTF-8 option in core would remove the need to warn.
  */
-export function hasTextOutsideLatin1(bank: BasicSoundBank) {
+export function hasTextOutsideLatin1(bank: BasicSoundBank, isSFe: boolean) {
     const names = [
         ...bank.presets.map((p) => p.name),
         ...bank.instruments.map((i) => i.name),
-        ...bank.samples.map((s) => s.name)
+        ...bank.samples.map((s) => s.name),
+        // The other formats have no custom curves
+        ...(isSFe ? bank.customCurves.map((c) => c.name) : [])
     ];
     return (
         hasInfoTextOutsideLatin1(bank.soundBankInfo) ||

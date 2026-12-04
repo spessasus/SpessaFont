@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    CustomCurve,
     GeneratorTypes,
     type MIDIController,
     MIDIControllers,
@@ -10,12 +11,14 @@ import {
 } from "spessasynth_core";
 import { createTestSession, getMirror } from "../test_utils/bank_fixture.ts";
 import { copyStandardDefaults } from "../test_utils/standard_default_modulators.ts";
+import { STRAIGHT_LINE } from "../curve_editor/curve_points.ts";
 import { isSFeModulator } from "./sfe_data.ts";
 import { isIgnoredModulator } from "./ignored_modulator.ts";
 import {
     getLostSFeDefaultModulators,
     getMissingHiddenDefaults,
-    getSF2DefaultModulators
+    getSF2DefaultModulators,
+    getSourcePoints
 } from "./sf2_default_modulators.ts";
 
 function controllerModulator(cc: MIDIController) {
@@ -151,9 +154,9 @@ describe("getSF2DefaultModulators", () => {
                 0
             );
             for (const defaults of [list, [...list, own], [...list, twin]]) {
-                expect(getLostSFeDefaultModulators(defaults)).toEqual(
-                    getLostThroughSF2(defaults)
-                );
+                expect(
+                    getLostSFeDefaultModulators(defaults, getSourcePoints)
+                ).toEqual(getLostThroughSF2(defaults));
             }
         });
     }
@@ -163,6 +166,42 @@ describe("getSF2DefaultModulators", () => {
         for (const m of getSF2DefaultModulators(list)) {
             expect(list).toContain(m);
         }
+    });
+});
+
+/**
+ * The standard list with another curve for the attack time.
+ */
+function editAttackCurve() {
+    const list = copyStandardDefaults();
+    const attack = list.find(
+        (m) => m.destination === GeneratorTypes.attackVolEnv
+    );
+    if (!attack) {
+        throw new Error("The standard list has no attack time modulator.");
+    }
+    attack.primarySource.curve = new CustomCurve(STRAIGHT_LINE, "Edited");
+    return { list, attack };
+}
+
+describe("a standard default modulator with an edited curve", () => {
+    it("stays the only one for its controller in SF2 mode", () => {
+        const { list, attack } = editAttackCurve();
+        // Without its first modulator, the list writes a DMOD chunk
+        const changed = getSF2DefaultModulators(list.slice(1));
+        const missing = getMissingHiddenDefaults(list);
+        expect(
+            [...changed, ...missing].filter(
+                (m) => m.destination === GeneratorTypes.attackVolEnv
+            )
+        ).toEqual([attack]);
+    });
+
+    it("is lost in an SF2 file", () => {
+        const { list, attack } = editAttackCurve();
+        const lost = getLostSFeDefaultModulators(list, getSourcePoints);
+        expect(lost).toContain(attack);
+        expect(lost).toEqual(getLostThroughSF2(list));
     });
 });
 

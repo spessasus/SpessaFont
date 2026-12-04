@@ -20,6 +20,7 @@ export const ModulatorLocale = {
         bipolarSwitch: "Dwubiegunowa",
         negativeSwitch: "Ujemna",
         unnamed: "Krzywa bez nazwy",
+        edit: "Edytuj tę krzywą…",
         noCurves: "Ten bank nie ma własnych krzywych.",
         noMatches: "Żadna krzywa nie ma takiej nazwy.",
         unipolar: "jednobiegunowa",

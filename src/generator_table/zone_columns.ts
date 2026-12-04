@@ -146,6 +146,26 @@ export function getModulatorColumns(
 }
 
 /**
+ * The column whose modulators are edited. It has the zones the editor was opened for, so an edit
+ * that makes a zone equal to its partner does not change the partner too from then on.
+ * @param zoneId the zone
+ * @param partnerId its stereo partner, undefined when only the zone is edited
+ * @param modulatorColumns the columns of the modulator row
+ * @param splitColumns the columns with the pairs split
+ * @returns undefined when an undo removed the zone or split the pair
+ */
+export function findEditedColumn(
+    zoneId: number,
+    partnerId: number | undefined,
+    modulatorColumns: readonly ZoneColumn[],
+    splitColumns: readonly ZoneColumn[]
+) {
+    return (partnerId === undefined ? splitColumns : modulatorColumns).find(
+        (c) => c.zone.id === zoneId && c.linkedZone?.id === partnerId
+    );
+}
+
+/**
  * The zones a column shows, the stereo partner second.
  */
 export function getViewZones({ zone, linkedZone }: ZoneColumn) {

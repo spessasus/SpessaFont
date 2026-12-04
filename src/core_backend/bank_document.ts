@@ -326,6 +326,8 @@ export class BankDocument {
         zones.splice(index, 0, zone);
         replaceZones(element, zones);
         zone.linkChild();
+        // Removing the zone also unlinked its modulators from their custom curves
+        zone.setModulators(zone.modulators);
     }
 
     /**
@@ -391,6 +393,8 @@ export class BankDocument {
                         byName.get(curve.name) ?? new Array<CustomCurve>();
                     own = named.find((c) => c.isIdentical(curve));
                     if (!own) {
+                        // It keeps its name, also when another curve has it, so the next paste
+                        // uses this copy and does not add one more
                         own = new CustomCurve(curve.points, curve.name);
                         added.push(own);
                         named.push(own);
@@ -426,8 +430,8 @@ export class BankDocument {
     }
 
     /**
-     * Takes curves out of the bank, for the undo of `addCustomCurves`. Their users are gone
-     * by then.
+     * Takes curves out of the bank that no modulator uses. The undo of `addCustomCurves` runs
+     * after their users are gone.
      */
     public removeCustomCurves(
         curves: readonly CustomCurve[],
@@ -442,5 +446,16 @@ export class BankDocument {
         if (this.bank.customCurves.length < customCurves.length) {
             changes.touchCurves();
         }
+    }
+
+    /**
+     * Puts the curve list back as it was before `removeCustomCurves`.
+     */
+    public restoreCustomCurves(
+        curves: readonly CustomCurve[],
+        changes: ChangeSet
+    ) {
+        this.bank.customCurves = [...curves];
+        changes.touchCurves();
     }
 }

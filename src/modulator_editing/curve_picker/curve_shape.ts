@@ -1,8 +1,12 @@
+import { type ModulatorCurveType, ModulatorCurveTypes } from "spessasynth_core";
 import {
-    type CustomCurvePoint,
-    type ModulatorCurveType,
-    ModulatorCurveTypes
-} from "spessasynth_core";
+    concave,
+    convex,
+    CURVE_CENTER,
+    CURVE_RANGE,
+    type CurvePoint,
+    getCurveY
+} from "../../curve_editor/curve_points.ts";
 
 export interface SpessaFontModulatorCurveType {
     curveType: ModulatorCurveType;
@@ -11,7 +15,7 @@ export interface SpessaFontModulatorCurveType {
     /**
      * The points and the name of a custom curve.
      */
-    points?: readonly Readonly<CustomCurvePoint>[];
+    points?: readonly CurvePoint[];
     name?: string;
     /**
      * The view id of the bank's custom curve. A pick with an id sets that curve.
@@ -34,31 +38,6 @@ export const ALL_CURVE_TYPES: readonly SpessaFontModulatorCurveType[] = [
     { curveType, positive: false, bipolar: true }
 ]);
 
-/**
- * The ends of a custom curve's axes: core reverses a source as 16384 - x.
- */
-const CUSTOM_CURVE_SIZE = 16_384;
-
-/**
- * A custom curve's y for an x, interpolated between its points like core does. At a vertical
- * step the last point with that x counts.
- */
-function getCustomCurveY(
-    points: readonly Readonly<CustomCurvePoint>[],
-    x: number
-) {
-    const next = points.findIndex((p) => p.x > x);
-    if (next === -1) {
-        return points.at(-1)?.y ?? 0;
-    }
-    if (next === 0) {
-        return points[0].y;
-    }
-    const a = points[next - 1];
-    const b = points[next];
-    return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
-}
-
 export const curveKey = (c: SpessaFontModulatorCurveType) =>
     `${c.curveType}-${c.bipolar}-${c.positive}-${c.id ?? ""}`;
 
@@ -70,9 +49,6 @@ const AXIS_MARGIN = 10;
 const ARROW_HEAD_SIZE = 3;
 const CURVE_MARGIN = 15;
 const CURVE_SIZE = CURVE_VIEW_SIZE - CURVE_MARGIN * 2;
-
-const concave = (v: number) => 1 - Math.sqrt(1 - v * v);
-const convex = (v: number) => Math.sqrt(1 - (1 - v) * (1 - v));
 
 /**
  * The output of a modulator source curve for an input from 0 to 1.
@@ -105,9 +81,10 @@ export function getCurveValue(
             if (!points) {
                 return 0;
             }
-            const y = getCustomCurveY(points, value * CUSTOM_CURVE_SIZE);
-            const half = CUSTOM_CURVE_SIZE / 2;
-            return bipolar ? (y - half) / half : y / CUSTOM_CURVE_SIZE;
+            const y = getCurveY(points, value * CURVE_RANGE);
+            return bipolar
+                ? (y - CURVE_CENTER) / CURVE_CENTER
+                : y / CURVE_RANGE;
         }
     }
 }

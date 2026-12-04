@@ -3,34 +3,43 @@ import type {
     ModulatorSourceView,
     ModulatorView
 } from "../core_backend/entity_views.ts";
+import { findCurve } from "../core_backend/find_curve.ts";
+import { isSamePoints } from "../curve_editor/curve_points.ts";
+
+type CustomCurves = readonly CustomCurveView[];
 
 /**
  * Custom curves are the same when their points are, as in core.
  */
 function isSameCurve(
-    a: CustomCurveView | undefined,
-    b: CustomCurveView | undefined
+    a: number | undefined,
+    b: number | undefined,
+    customCurves: CustomCurves
 ) {
     if (a === b) {
         return true;
     }
-    if (!a || !b) {
-        return false;
-    }
+    const curveA = findCurve(customCurves, a);
+    const curveB = findCurve(customCurves, b);
     return (
-        a.points.length === b.points.length &&
-        a.points.every((p, i) => p.x === b.points[i].x && p.y === b.points[i].y)
+        curveA !== undefined &&
+        curveB !== undefined &&
+        isSamePoints(curveA.points, curveB.points)
     );
 }
 
-function isSameSource(a: ModulatorSourceView, b: ModulatorSourceView) {
+function isSameSource(
+    a: ModulatorSourceView,
+    b: ModulatorSourceView,
+    customCurves: CustomCurves
+) {
     return (
         a.index === b.index &&
         a.isCC === b.isCC &&
         a.isBipolar === b.isBipolar &&
         a.isNegative === b.isNegative &&
         a.curveType === b.curveType &&
-        isSameCurve(a.curve, b.curve)
+        isSameCurve(a.curveId, b.curveId, customCurves)
     );
 }
 
@@ -42,20 +51,24 @@ function isSameSource(a: ModulatorSourceView, b: ModulatorSourceView) {
 export function isSameModulator(
     a: ModulatorView,
     b: ModulatorView,
-    shouldCompareAmount: boolean
+    shouldCompareAmount: boolean,
+    customCurves: CustomCurves
 ) {
     return (
-        isSameSource(a.primarySource, b.primarySource) &&
-        isSameSource(a.secondarySource, b.secondarySource) &&
+        isSameSource(a.primarySource, b.primarySource, customCurves) &&
+        isSameSource(a.secondarySource, b.secondarySource, customCurves) &&
         a.destination === b.destination &&
         a.transformType === b.transformType &&
         (!shouldCompareAmount || a.transformAmount === b.transformAmount)
     );
 }
 
+const NO_CURVES: CustomCurves = [];
+
 /**
  * Whether two zones have the same modulators, in the same order and with the same amounts.
- * The ids do not count, as the partner of a stereo pair gets copies.
+ * The ids do not count, as the partner of a stereo pair gets copies. Their custom curves have to
+ * be the very same ones, because an edit of a curve does not change an equal one.
  */
 export function isSameModulatorList(
     a: readonly ModulatorView[],
@@ -63,6 +76,7 @@ export function isSameModulatorList(
 ) {
     return (
         a.length === b.length &&
-        a.every((m, i) => isSameModulator(m, b[i], true))
+        // Without the curves, their points are not compared
+        a.every((m, i) => isSameModulator(m, b[i], true, NO_CURVES))
     );
 }

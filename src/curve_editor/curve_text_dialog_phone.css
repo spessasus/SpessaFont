@@ -1,0 +1,6 @@
+:root[data-layout="phone"] .curve_text {
+    /* The message below stays above the soft keyboard */
+    height: 35dvh;
+    min-height: 6rem;
+    font-size: var(--phone-text-body);
+}

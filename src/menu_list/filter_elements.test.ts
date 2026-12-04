@@ -46,7 +46,7 @@ describe("keepUnused", () => {
 
         const { views } = session.store.getSnapshot();
         const listed = keepUnused(views, filterElements(views, ""));
-        const removed = createRemoveUnusedActions(document);
+        const removed = createRemoveUnusedActions(session);
         expect(listed.samples).toEqual([getObjectId(lonelySample)]);
         expect(listed.instruments).toHaveLength(removed.instrumentCount);
         expect(listed.samples).toHaveLength(removed.sampleCount);

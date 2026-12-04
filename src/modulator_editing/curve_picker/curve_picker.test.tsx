@@ -62,6 +62,7 @@ function renderPicker(
 ) {
     const onChange = vi.fn();
     const onOpenChange = vi.fn();
+    const onEdit = vi.fn();
     render(
         <LayoutContext value={layout}>
             <BackStackContext
@@ -77,13 +78,14 @@ function renderPicker(
                     isSFe={isSFe}
                     customCurves={CURVES}
                     onChange={onChange}
+                    onEdit={onEdit}
                     isOpen={isOpen}
                     onOpenChange={onOpenChange}
                 />
             </BackStackContext>
         </LayoutContext>
     );
-    return { onChange, onOpenChange };
+    return { onChange, onOpenChange, onEdit };
 }
 
 describe("CurvePicker", () => {
@@ -188,5 +190,28 @@ describe("CurvePicker", () => {
             expect.objectContaining({ id: 7, bipolar: true, positive: true })
         );
         expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    it.each(["desktop", "phone"] as const)(
+        "closes and opens the curve editor from its button (%s)",
+        (layout) => {
+            const { onEdit, onOpenChange } = renderPicker(layout, true, true);
+            fireEvent.click(
+                screen.getByRole("button", {
+                    name: "modulatorLocale.curves.edit"
+                })
+            );
+            expect(onEdit).toHaveBeenCalledTimes(1);
+            expect(onOpenChange).toHaveBeenCalledWith(false);
+        }
+    );
+
+    it("offers no curve editor in SF2 mode", () => {
+        renderPicker("desktop", true, false);
+        expect(
+            screen.queryByRole("button", {
+                name: "modulatorLocale.curves.edit"
+            })
+        ).toBeNull();
     });
 });

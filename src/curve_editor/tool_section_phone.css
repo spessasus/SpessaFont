@@ -1,0 +1,3 @@
+:root[data-layout="phone"] .tool_section_title {
+    font-size: var(--phone-text-body);
+}

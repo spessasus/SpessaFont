@@ -1,6 +1,6 @@
 import "./virtual_item_list.css";
 import type { AriaRole, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { getObjectId } from "../utils/object_id.ts";
 import { DRAG_SCROLL_ATTRIBUTE } from "../drag_and_drop/drag_controller.ts";
@@ -70,12 +70,17 @@ export function VirtualItemList<T extends object>({
         // Its item left the list (deleted or filtered out), so there is no row to keep
         setFocusHolder(null);
     }
+    // The virtualizer lays out every row again when it gets another function
+    const getItemKey = useCallback(
+        (index: number) => getObjectId(items[index]),
+        [items]
+    );
     const virtualizer = useVirtualizer({
         count: items.length,
         getScrollElement: () => parentRef.current,
         estimateSize: () => rowEstimate,
         overscan: OVERSCAN,
-        getItemKey: (index) => getObjectId(items[index]),
+        getItemKey,
         rangeExtractor: (range) => {
             const indexes = defaultRangeExtractor(range);
             if (holderIndex === -1) {

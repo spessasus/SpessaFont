@@ -16,7 +16,7 @@ export const MenuBarLocale = {
             "Some names or bank details use characters outside Latin-1 (like ą, ż or 日). " +
             "Sound bank files cannot store them, so they will be saved wrong. Are you sure you want to continue?",
         warnSFeData:
-            "This sound bank uses SFe generators, modulators or loops that only SFe files store. " +
+            "This sound bank has SFe generators, modulators, loops or curves that only SFe files store. " +
             "Saving it as {{format}} will leave them out. Are you sure you want to continue?",
         warnBankNumbers:
             "Some drum kits set a bank MSB or LSB, or some presets set both. " +
@@ -59,6 +59,7 @@ export const MenuBarLocale = {
         sample: "Sample Tools"
     },
     history: {
+        addCurve: "Add Curve",
         addInstrument: "Add Instrument",
         addPreset: "Add Preset",
         addSample: "Add Sample",
@@ -68,11 +69,13 @@ export const MenuBarLocale = {
         changeFormat: "Change Format",
         changeSampleType: "Change Sample Type",
         convertSamples: "Convert Samples",
+        deleteCurve: "Delete Curve",
         deleteInstrument: "Delete Instrument",
         deletePreset: "Delete Preset",
         deleteSample: "Delete Sample",
         deleteZone: "Delete Zone",
         editBankInfo: "Edit Bank Info",
+        editCurve: "Edit Curve",
         editDefaultModulators: "Edit Default Modulators",
         editGenerator: "Edit Generator",
         editModulators: "Edit Modulators",

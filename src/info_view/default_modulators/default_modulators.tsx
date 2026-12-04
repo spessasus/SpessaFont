@@ -1,6 +1,12 @@
-import { Modulator, SPESSASYNTH_DEFAULT_MODULATORS } from "spessasynth_core";
+import {
+    type CustomCurve,
+    Modulator,
+    SPESSASYNTH_DEFAULT_MODULATORS
+} from "spessasynth_core";
 import { Trans, useTranslation } from "react-i18next";
 import { ModulatorList } from "../../modulator_editing/modulator_list/modulator_list.tsx";
+import { findReplacedCurves } from "../../curve_editor/curve_uses.ts";
+import { DeleteCustomCurvesAction } from "../../curve_editor/delete_custom_curves_action.ts";
 import { SetDefaultModulatorsAction } from "./set_default_modulators_action.ts";
 import { useBankEditor } from "../../bank_editor/bank_editor_context.ts";
 import { useLayout } from "../../layout/layout_context.ts";
@@ -11,7 +17,8 @@ import { useCustomCurves } from "../../hooks/use_custom_curves.ts";
 import {
     getLostSFeDefaultModulators,
     getMissingHiddenDefaults,
-    getSF2DefaultModulators
+    getSF2DefaultModulators,
+    getSourcePoints
 } from "../../core_backend/sf2_default_modulators.ts";
 import {
     getShownModulators,
@@ -47,7 +54,9 @@ export function DefaultModulators({ onBack }: DefaultModulatorsProps) {
         // A paste of SFe data switches the bank to SFe mode, so the SF2 rules do not apply
         const isAddingSFeData =
             !isReset &&
-            getLostSFeDefaultModulators(all).some((m) => !before.includes(m));
+            getLostSFeDefaultModulators(all, getSourcePoints).some(
+                (m) => !before.includes(m)
+            );
         // A bank that saves as DLS keeps its list, core's SF2 reader does not read it
         const isSF2Edit =
             !isSFe &&
@@ -65,11 +74,18 @@ export function DefaultModulators({ onBack }: DefaultModulatorsProps) {
             isAddingSFeData,
             modulators
         }: ReturnType<typeof planDefaults>,
-        mergeKey?: string
+        mergeKey?: string,
+        replacedCurves: readonly CustomCurve[] = []
     ) =>
         applyWithSFeSwitch(
             session,
-            [new SetDefaultModulatorsAction(before, modulators)],
+            [
+                // First, as the last action names the undo step
+                ...(replacedCurves.length > 0
+                    ? [new DeleteCustomCurvesAction(replacedCurves)]
+                    : []),
+                new SetDefaultModulatorsAction(before, modulators)
+            ],
             isAddingSFeData ? "sfeData" : undefined,
             (group) => apply(group, mergeKey)
         );
@@ -99,7 +115,16 @@ export function DefaultModulators({ onBack }: DefaultModulatorsProps) {
                 Modulator.isIdentical(mod, current[i], true)
             );
         if (!isUnchanged) {
-            applyDefaults(plan);
+            // Edited standard curves would stay in the bank next to the new ones, as SFe data
+            applyDefaults(
+                plan,
+                undefined,
+                findReplacedCurves(
+                    current,
+                    plan.modulators,
+                    session.store.getSnapshot().views
+                )
+            );
         }
     };
 
@@ -125,6 +150,7 @@ export function DefaultModulators({ onBack }: DefaultModulatorsProps) {
                 isSFe={isSFe}
                 customCurves={customCurves}
                 getCustomCurve={getCustomCurve}
+                shownView={"info"}
                 renderHeader={
                     layout === "phone"
                         ? (newButton) => (

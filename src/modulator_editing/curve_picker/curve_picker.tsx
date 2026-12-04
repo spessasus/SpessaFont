@@ -27,6 +27,7 @@ interface CurveOptionsProps {
     pickerRef: RefObject<HTMLDivElement | null>;
     onPick: (c: SpessaFontModulatorCurveType) => void;
     onChange: (c: SpessaFontModulatorCurveType) => void;
+    onEdit: () => void;
     onClose: () => void;
 }
 
@@ -41,6 +42,7 @@ function CurveOptions({
     pickerRef,
     onPick,
     onChange,
+    onEdit,
     onClose
 }: CurveOptionsProps) {
     useEventListener(document, "pointerdown", (e) => {
@@ -65,6 +67,7 @@ function CurveOptions({
                     pickClassName={PICK_CLASS}
                     onPick={onPick}
                     onChange={onChange}
+                    onEdit={onEdit}
                 />
             ) : (
                 <StandardCurves
@@ -89,6 +92,10 @@ interface CurvePickerProps {
     isSFe: boolean;
     customCurves: readonly CustomCurveView[];
     onChange: (c: SpessaFontModulatorCurveType) => void;
+    /**
+     * Opens the curve in the curve editor, which SFe mode offers.
+     */
+    onEdit: () => void;
     isOpen: boolean;
     onOpenChange: (isOpen: boolean) => void;
 }
@@ -103,6 +110,7 @@ export function CurvePicker({
     isSFe,
     customCurves,
     onChange,
+    onEdit,
     isOpen,
     onOpenChange
 }: CurvePickerProps) {
@@ -124,6 +132,11 @@ export function CurvePicker({
         if (curveKey(c) !== currentKey) {
             onChange(c);
         }
+    };
+
+    const handleEdit = () => {
+        close();
+        onEdit();
     };
 
     return (
@@ -159,6 +172,7 @@ export function CurvePicker({
                             customCurves={customCurves}
                             onPick={handlePick}
                             onChange={onChange}
+                            onEdit={handleEdit}
                             onClose={() => onOpenChange(false)}
                         />
                     ) : (
@@ -170,6 +184,7 @@ export function CurvePicker({
                             pickerRef={pickerRef}
                             onPick={handlePick}
                             onChange={onChange}
+                            onEdit={handleEdit}
                             // A press outside keeps the focus where it went
                             onClose={() => onOpenChange(false)}
                         />

@@ -20,6 +20,7 @@ export const ModulatorLocale = {
         bipolarSwitch: "Bipolar",
         negativeSwitch: "Negative",
         unnamed: "Unnamed curve",
+        edit: "Edit this curve…",
         noCurves: "This bank has no custom curves.",
         noMatches: "No curve has this name.",
         unipolar: "unipolar",

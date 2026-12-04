@@ -1,0 +1,88 @@
+/* The curve editor opens over the list */
+.curve_list {
+    position: relative;
+    display: flex;
+    flex: 2;
+    min-width: 0;
+    min-height: 0;
+}
+
+.curve_list_main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: var(--flex-gap);
+    min-width: 0;
+    outline: none;
+}
+
+.curve_list_title {
+    align-self: center;
+    padding: 0.5rem;
+    border-bottom: solid 0.2rem var(--border-color);
+}
+
+.curve_list_controls {
+    display: flex;
+    gap: var(--flex-gap);
+    padding: 0 0.5rem;
+}
+
+.curve_list_controls .pretty_input {
+    flex: 1;
+    min-width: 0;
+    font-size: 1rem;
+}
+
+.curve_list button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.curve_list_row {
+    display: flex;
+    gap: 0.3rem;
+    padding: 0 0.5rem 0.3rem;
+}
+
+.curve_list_edit {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 0.6rem;
+    min-width: 0;
+}
+
+.curve_list_edit .modulator_curve {
+    flex: none;
+    width: 3rem;
+    height: 3rem;
+}
+
+.curve_list_name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.curve_list_uses {
+    padding-inline-end: 0.5rem;
+    color: var(--muted-font-color);
+    white-space: nowrap;
+}
+
+.curve_list_action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+}
+
+.curve_list_empty {
+    padding: 1rem;
+    color: var(--muted-font-color);
+    text-align: center;
+}

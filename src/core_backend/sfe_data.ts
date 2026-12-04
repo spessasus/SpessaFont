@@ -2,11 +2,15 @@ import {
     type BasicInstrument,
     BasicPreset,
     type BasicSoundBank,
+    CustomCurve,
+    type CustomCurvePoint,
     GeneratorTypes,
     MIDIControllers,
     ModulatorControllerSources,
-    ModulatorCurveTypes
+    ModulatorCurveTypes,
+    SPESSASYNTH_DEFAULT_MODULATORS
 } from "spessasynth_core";
+import { isSamePoints } from "../curve_editor/curve_points.ts";
 import { isResonanceCompensator } from "./resonance_compensation.ts";
 import type { ModulatorLike, SourceLike } from "./modulator_like.ts";
 
@@ -164,11 +168,30 @@ export function mergeHiddenModulators<M extends ModulatorLike>(
 }
 
 /**
+ * The curves of the standard default modulators, which every bank starts with.
+ */
+const STANDARD_CUSTOM_CURVES = SPESSASYNTH_DEFAULT_MODULATORS.flatMap((m) => [
+    m.primarySource.curve,
+    m.secondarySource.curve
+]).filter((c) => c instanceof CustomCurve);
+
+/**
+ * Whether a curve, or its view, has the points of a standard one, which other formats get back.
+ */
+export function isStandardCurve({
+    points
+}: {
+    readonly points: readonly CustomCurvePoint[];
+}) {
+    return STANDARD_CUSTOM_CURVES.some((c) => isSamePoints(c.points, points));
+}
+
+/**
  * Whether the bank holds something that only an SFe save keeps. Core counts what an SF2 save
  * and a load would lose, which leaves out what its SF2 reader adds by itself (the resonance
  * twins and the default modulators SF2 cannot store). The bank numbers and the changed
- * send amounts are not SFe data, the first have a warning of their own. A lost curve that a
- * modulator uses counts with that modulator, and one that nothing uses is no loss.
+ * send amounts are not SFe data, the first have a warning of their own. A custom curve that nothing
+ * uses yet counts too, unless it is a standard one.
  */
 export function hasSFeOnlyData(bank: BasicSoundBank) {
     const losses = bank.getSF2Losses();
@@ -176,6 +199,7 @@ export function hasSFeOnlyData(bank: BasicSoundBank) {
         losses.generators > 0 ||
         losses.alternatingLoops > 0 ||
         losses.modulators > 0 ||
-        losses.defaultModulators > 0
+        losses.defaultModulators > 0 ||
+        bank.customCurves.some((curve) => !isStandardCurve(curve))
     );
 }

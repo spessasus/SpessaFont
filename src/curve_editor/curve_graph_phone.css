@@ -1,0 +1,19 @@
+:root[data-layout="phone"] .curve_graph {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    padding: 0.75rem var(--phone-gutter) 0 0;
+}
+
+:root[data-layout="phone"] .curve_graph_outputs,
+:root[data-layout="phone"] .curve_graph_inputs {
+    font-size: var(--phone-text-caption);
+}
+
+/* Every second input, the others would touch */
+:root[data-layout="phone"] .curve_graph_inputs > div:nth-child(even) {
+    display: none;
+}
+
+/* Over the finger, which hides the point */
+:root[data-layout="phone"] .curve_graph_readout {
+    transform: translate(-50%, calc(-100% - 2.5rem));
+}

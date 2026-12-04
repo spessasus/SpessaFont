@@ -103,6 +103,8 @@ export function ModulatorEditor({
                 isSFe={isSFe}
                 customCurves={customCurves}
                 getCustomCurve={getCustomCurve}
+                shownView={element}
+                isStereoPair={column.linkedZone !== undefined}
                 defaultModulators={defaultModulators}
                 renderHeader={
                     layout === "phone"

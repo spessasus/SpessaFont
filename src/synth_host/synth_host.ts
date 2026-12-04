@@ -570,7 +570,8 @@ export class SynthHost {
             !isElementDiffEmpty(views.presets) ||
             !isElementDiffEmpty(views.instruments) ||
             !isElementDiffEmpty(views.samples) ||
-            views.defaultModulators !== undefined;
+            views.defaultModulators !== undefined ||
+            views.customCurves.changed.length > 0;
         if (isChanged) {
             this.processor.clearCache();
         }

@@ -1,0 +1,14 @@
+.curve_modes,
+.curve_snap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.curve_modes {
+    justify-content: space-between;
+}
+
+.curve_snap select {
+    font-size: inherit;
+}

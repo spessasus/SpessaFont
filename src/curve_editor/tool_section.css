@@ -1,0 +1,13 @@
+.tool_section_tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.tool_section_title {
+    margin-bottom: 0.3rem;
+    padding-bottom: 0.2rem;
+    border-bottom: 1px solid var(--track-border-color);
+    text-align: start;
+}

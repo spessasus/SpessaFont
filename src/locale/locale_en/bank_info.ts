@@ -29,7 +29,7 @@ export const BankInfoLocale = {
         sf2: "SoundFont 2",
         sfe: "SFe",
         hideSFeData:
-            "This bank uses SFe generators or modulators. SoundFont 2 mode hides them, and saving as anything other than SFe removes them!",
+            "This bank has SFe generators, modulators or curves. SoundFont 2 mode hides them, and saving as anything other than SFe removes them!",
         switchToSF2: "Switch to SoundFont 2",
         twinPaste:
             "What you are adding plays CC 71 (resonance) differently in a SoundFont 2 bank. Convert {{name}} to SFe to keep it as it was?",
@@ -60,6 +60,10 @@ export const BankInfoLocale = {
         nonLatin1Name: "Has characters that saved files cannot keep:",
         nonLatin1Info:
             "The bank information has characters that saved files cannot keep.",
+        nonLatin1Curve:
+            "The curve {{name}} has characters that saved files cannot keep.",
+        unusedCurves:
+            "Nothing uses some of the custom curves, which only SFe saves keep.",
         bankNumberLost: "Has bank numbers that an SF2 or SF3 save changes:",
         sfeOnlyData:
             "Uses SFe generators, modulators or loops, which only SFe saves keep:",

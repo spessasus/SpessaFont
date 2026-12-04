@@ -1,0 +1,10 @@
+.tool_button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.6rem;
+}
+
+.tool_button[aria-pressed="true"] {
+    background: var(--primary-color);
+}

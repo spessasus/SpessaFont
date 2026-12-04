@@ -4,12 +4,15 @@ import {
     type SampleType,
     SampleTypes
 } from "spessasynth_core";
-import type { BankDocument } from "./bank_document.ts";
+import type { BankSession } from "./bank_session.ts";
 import type { BankViews } from "./entity_views.ts";
 import type { HistoryAction } from "./history.ts";
+import { findUnusedCurves } from "../curve_editor/curve_uses.ts";
+import { DeleteCustomCurvesAction } from "../curve_editor/delete_custom_curves_action.ts";
 import { DeleteInstrumentAction } from "../instrument_editor/linked_presets/delete_instrument_action.ts";
 import { DeleteSampleAction } from "../sample_editor/linked_instruments/delete_sample_action.ts";
 import { SetSampleTypeAction } from "../sample_editor/set_sample_type_action.ts";
+import { getObjectId } from "../utils/object_id.ts";
 
 /**
  * Maps the stereo marker at the end of a sample name
@@ -75,10 +78,10 @@ export function findUnusedIds(views: BankViews) {
 }
 
 /**
- * Builds the actions that delete every instrument no preset uses,
- * then every sample no remaining instrument uses (see `findUnused`).
+ * Builds the actions that delete every instrument no preset uses, then every sample no remaining
+ * instrument uses (see `findUnused`), and the custom curves no remaining modulator uses.
  */
-export function createRemoveUnusedActions(document: BankDocument) {
+export function createRemoveUnusedActions({ document, store }: BankSession) {
     const unused = findUnused<BasicInstrument, BasicSample>(
         document.instruments,
         document.samples,
@@ -89,15 +92,24 @@ export function createRemoveUnusedActions(document: BankDocument) {
         }
     );
 
-    // Instruments go first, as deleting them unlinks the samples
+    const curves = findUnusedCurves(
+        document.bank.customCurves,
+        store.getSnapshot().views,
+        new Set(Array.from(unused.instruments, (i) => getObjectId(i)))
+    );
+
+    // Instruments go before samples, as deleting them unlinks the samples. The curves go first,
+    // as the last action names the undo step.
     const actions: HistoryAction[] = [
+        ...(curves.length > 0 ? [new DeleteCustomCurvesAction(curves)] : []),
         ...Array.from(unused.instruments, (i) => new DeleteInstrumentAction(i)),
         ...Array.from(unused.samples, (s) => new DeleteSampleAction(s))
     ];
     return {
         actions,
         instrumentCount: unused.instruments.size,
-        sampleCount: unused.samples.size
+        sampleCount: unused.samples.size,
+        curveCount: curves.length
     };
 }
 

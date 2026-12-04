@@ -1,0 +1,8 @@
+:root[data-layout="phone"] .curve_polarity {
+    min-height: var(--phone-touch);
+}
+
+:root[data-layout="phone"] .curve_polarity input {
+    width: 1.5rem;
+    height: 1.5rem;
+}

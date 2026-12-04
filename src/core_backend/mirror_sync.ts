@@ -89,7 +89,7 @@ export class MirrorSync {
                     order: views.sampleOrder
                 },
                 defaultModulators: undefined,
-                customCurves: undefined
+                customCurves: { changed: [], order: undefined }
             },
             info: this.snapshot.info,
             sampleData: new Map(),

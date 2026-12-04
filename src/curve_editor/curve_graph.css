@@ -1,0 +1,138 @@
+/* The labels take a column at the start and a row at the bottom */
+.curve_graph {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    /* A drag sets the height, so the graph does not grow under the pointer */
+    grid-template-rows: var(--plot-height, minmax(0, 1fr)) 1.5rem;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    /* Room for the label of the last input and for half a point at the edges */
+    padding: 0.6rem 1rem 0 0;
+    user-select: none;
+}
+
+.curve_graph_plot {
+    position: relative;
+    grid-area: 1 / 2;
+    min-height: 0;
+    touch-action: none;
+    cursor: copy;
+}
+
+.curve_graph_plot[data-mode="draw"] {
+    cursor: crosshair;
+}
+
+.curve_graph_plot[data-mode="select"] {
+    cursor: default;
+}
+
+.curve_graph_plot:focus-visible {
+    outline: 2px solid var(--focus-color);
+    outline-offset: 0.4rem;
+}
+
+.curve_graph_plot svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+}
+
+/* The picture is stretched, the lines are not. Nothing may lag behind the pointer */
+.curve_graph_plot svg * {
+    vector-effect: non-scaling-stroke;
+    transition: none;
+}
+
+.curve_graph_grid {
+    stroke: var(--curve-axis-color);
+    stroke-width: 1px;
+    opacity: 0.5;
+}
+
+.curve_graph_axis {
+    stroke: var(--curve-axis-color);
+    stroke-width: 2px;
+}
+
+.curve_graph_line {
+    stroke: var(--curve-color);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+
+.curve_graph_stroke {
+    stroke: var(--focus-color);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.curve_graph_dots {
+    stroke: var(--font-color);
+    stroke-width: 10px;
+    stroke-linecap: round;
+}
+
+.curve_graph_dots.selected {
+    stroke: var(--focus-color);
+    stroke-width: 14px;
+}
+
+.curve_graph_box {
+    fill: var(--cell-selection-color);
+    stroke: var(--focus-color);
+    stroke-width: 1px;
+}
+
+.curve_graph_outputs,
+.curve_graph_inputs {
+    position: relative;
+    color: var(--muted-font-color);
+    font-size: 0.85rem;
+}
+
+.curve_graph_outputs {
+    grid-area: 1 / 1;
+}
+
+.curve_graph_inputs {
+    grid-area: 2 / 2;
+}
+
+.curve_graph_outputs > div,
+.curve_graph_inputs > div {
+    position: absolute;
+    white-space: nowrap;
+}
+
+.curve_graph_outputs > div {
+    right: 0.6rem;
+    top: calc(var(--label-place) * 100%);
+    transform: translateY(-50%);
+}
+
+.curve_graph_inputs > div {
+    left: calc(var(--label-place) * 100%);
+    bottom: 0;
+    transform: translateX(-50%);
+}
+
+/* Above the pointer, and kept inside of the graph at the sides */
+.curve_graph_readout {
+    position: absolute;
+    z-index: 1;
+    left: clamp(4rem, calc(var(--readout-x) * 100%), calc(100% - 4rem));
+    top: calc(var(--readout-y) * 100%);
+    padding: 0.2rem 0.5rem;
+    border: 1px solid var(--track-border-color);
+    border-radius: var(--primary-border-radius);
+    background: var(--lighter-color-end);
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 1rem));
+    transition: none;
+}

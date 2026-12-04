@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { KeyboardEvent } from "react";
 import "./segmented_control.css";
+import "./segmented_control_phone.css";
 
 interface SegmentedControlProps<T extends string> {
     label: string;

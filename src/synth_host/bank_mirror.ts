@@ -23,7 +23,11 @@ import type {
     SampleView,
     ZoneView
 } from "../core_backend/entity_views.ts";
-import type { ElementDiff, ViewDiff } from "../core_backend/view_diff.ts";
+import type {
+    CurveDiff,
+    ElementDiff,
+    ViewDiff
+} from "../core_backend/view_diff.ts";
 
 /*
  * The mirror is a second copy of one bank, which the synthesizer plays and which holds the sample
@@ -109,11 +113,11 @@ export function shareOwnStoredData(stored: SampleStoredData) {
         : copyStoredData(stored);
 }
 
-type CurveViews = ReadonlyMap<CustomCurve, CustomCurveView>;
+type GetId = (element: object) => number;
 
 function sourceToView(
     source: ModulatorSource,
-    curveViews: CurveViews
+    getId: GetId
 ): ModulatorSourceView {
     const { curve } = source;
     return {
@@ -122,19 +126,16 @@ function sourceToView(
         isCC: source.isCC,
         isBipolar: source.isBipolar,
         isNegative: source.isNegative,
-        curve: curve instanceof CustomCurve ? curveViews.get(curve) : undefined
+        curveId: curve instanceof CustomCurve ? getId(curve) : undefined
     };
 }
 
 // The ids of zones and modulators only key the editor's rows, the mirror never reads them
-function modulatorToView(
-    modulator: Modulator,
-    curveViews: CurveViews
-): ModulatorView {
+function modulatorToView(modulator: Modulator, getId: GetId): ModulatorView {
     return {
         id: 0,
-        primarySource: sourceToView(modulator.primarySource, curveViews),
-        secondarySource: sourceToView(modulator.secondarySource, curveViews),
+        primarySource: sourceToView(modulator.primarySource, getId),
+        secondarySource: sourceToView(modulator.secondarySource, getId),
         destination: modulator.destination,
         transformAmount: modulator.transformAmount,
         transformType: modulator.transformType
@@ -144,7 +145,7 @@ function modulatorToView(
 function zoneToView(
     zone: BasicZone,
     childId: number | undefined,
-    curveViews: CurveViews
+    getId: GetId
 ): ZoneView {
     return {
         id: 0,
@@ -154,7 +155,7 @@ function zoneToView(
             type: g.type,
             value: g.value
         })),
-        modulators: zone.modulators.map((m) => modulatorToView(m, curveViews)),
+        modulators: zone.modulators.map((m) => modulatorToView(m, getId)),
         childId
     };
 }
@@ -260,9 +261,9 @@ export class BankMirror {
     private buildSource(view: ModulatorSourceView) {
         return new ModulatorSource(
             view.index,
-            view.curve
-                ? getOrThrow(this.curves, view.curve.id, "custom curve")
-                : view.curveType,
+            view.curveId === undefined
+                ? view.curveType
+                : getOrThrow(this.curves, view.curveId, "custom curve"),
             view.isCC,
             view.isBipolar,
             view.isNegative
@@ -291,33 +292,27 @@ export class BankMirror {
     }
 
     /**
-     * The bank's curve list, as the editor has it. A curve keeps its object, so the
-     * modulators that use it follow a change.
+     * The bank's curves, as the editor has them. A curve keeps its object, so the modulators
+     * that use it follow a change.
      */
-    private applyCurves(views: readonly CustomCurveView[]) {
-        this.bank.customCurves = views.map((view) => {
-            let curve = this.curves.get(view.id);
+    private applyCurves(diff: CurveDiff) {
+        for (const view of diff.changed) {
+            const curve = this.curves.get(view.id);
             if (curve) {
                 curve.name = view.name;
-                // The whole list comes after any change to it, and setting points checks
-                // and precomputes them, too much to repeat for every curve of a large bank.
-                // The views come through a message as copies, so they compare by value
-                const { points } = curve;
-                const isSame =
-                    points.length === view.points.length &&
-                    points.every(
-                        (p, i) =>
-                            p.x === view.points[i].x && p.y === view.points[i].y
-                    );
-                if (!isSame) {
-                    curve.setPoints(view.points);
-                }
+                curve.setPoints(view.points);
             } else {
-                curve = new CustomCurve(view.points, view.name);
-                this.curves.set(view.id, curve);
+                this.curves.set(
+                    view.id,
+                    new CustomCurve(view.points, view.name)
+                );
             }
-            return curve;
-        });
+        }
+        if (diff.order) {
+            this.bank.customCurves = diff.order.map((id) =>
+                getOrThrow(this.curves, id, "custom curve")
+            );
+        }
     }
 
     private applySamples(diff: ElementDiff<SampleView>) {
@@ -456,9 +451,7 @@ export class BankMirror {
     public apply(patch: MirrorPatch) {
         const { views } = patch;
         // Before the zones and the default modulators, which look their curves up
-        if (views.customCurves) {
-            this.applyCurves(views.customCurves);
-        }
+        this.applyCurves(views.customCurves);
         this.applySamples(views.samples);
         for (const [id, stored] of patch.sampleData) {
             getOrThrow(this.samples, id, "sample").setStoredData(stored);
@@ -496,7 +489,12 @@ export class BankMirror {
      */
     public exportState(): MirrorState {
         const idOf = new Map<object, number>();
-        for (const map of [this.presets, this.instruments, this.samples]) {
+        for (const map of [
+            this.presets,
+            this.instruments,
+            this.samples,
+            this.curves
+        ]) {
             for (const [id, element] of map) {
                 idOf.set(element, id);
             }
@@ -511,21 +509,13 @@ export class BankMirror {
             return id;
         };
         const { bank } = this;
-        const curveViews = new Map<CustomCurve, CustomCurveView>();
-        for (const [id, curve] of this.curves) {
-            curveViews.set(curve, {
-                id,
+        const customCurves = bank.customCurves.map(
+            (curve): CustomCurveView => ({
+                id: getId(curve),
                 name: curve.name,
                 points: curve.points
-            });
-        }
-        const getCurveView = (curve: CustomCurve) => {
-            const view = curveViews.get(curve);
-            if (!view) {
-                throw new Error("The mirror's bank has a curve without an id.");
-            }
-            return view;
-        };
+            })
+        );
         const samples = new Array<SampleView>();
         const sampleData = new Map<number, SampleStoredData>();
         for (const [id, sample] of this.samples) {
@@ -554,13 +544,9 @@ export class BankMirror {
             (instrument): InstrumentView => ({
                 id: getId(instrument),
                 name: instrument.name,
-                globalZone: zoneToView(
-                    instrument.globalZone,
-                    undefined,
-                    curveViews
-                ),
+                globalZone: zoneToView(instrument.globalZone, undefined, getId),
                 zones: instrument.zones.map((z) =>
-                    zoneToView(z, getId(z.sample), curveViews)
+                    zoneToView(z, getId(z.sample), getId)
                 ),
                 usedBy: []
             })
@@ -576,9 +562,9 @@ export class BankMirror {
             library: preset.library,
             genre: preset.genre,
             morphology: preset.morphology,
-            globalZone: zoneToView(preset.globalZone, undefined, curveViews),
+            globalZone: zoneToView(preset.globalZone, undefined, getId),
             zones: preset.zones.map((z) =>
-                zoneToView(z, getId(z.instrument), curveViews)
+                zoneToView(z, getId(z.instrument), getId)
             )
         }));
         return {
@@ -601,9 +587,12 @@ export class BankMirror {
                         order: bank.samples.map((s) => getId(s))
                     },
                     defaultModulators: bank.defaultModulators.map((m) =>
-                        modulatorToView(m, curveViews)
+                        modulatorToView(m, getId)
                     ),
-                    customCurves: bank.customCurves.map((c) => getCurveView(c))
+                    customCurves: {
+                        changed: customCurves,
+                        order: customCurves.map((c) => c.id)
+                    }
                 },
                 info: structuredClone(bank.soundBankInfo),
                 sampleData,

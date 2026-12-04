@@ -23,6 +23,11 @@ export interface ElementDiff<T> {
 }
 
 /**
+ * The changes of the custom curves. The order says which ones are still in the bank.
+ */
+export type CurveDiff = Omit<ElementDiff<CustomCurveView>, "removed">;
+
+/**
  * Everything that differs between two bank views. Views keep their identity until their data
  * changes, so this is what a copy of the bank needs to catch up.
  */
@@ -34,10 +39,7 @@ export interface ViewDiff {
      * Only when they changed.
      */
     readonly defaultModulators: readonly ModulatorView[] | undefined;
-    /**
-     * Only when the list or a curve changed.
-     */
-    readonly customCurves: readonly CustomCurveView[] | undefined;
+    readonly customCurves: CurveDiff;
 }
 
 function diffElements<T>(
@@ -68,6 +70,33 @@ function diffElements<T>(
     };
 }
 
+/**
+ * Compared in their order first, as most edits change one curve and a bank can hold over a
+ * hundred thousand.
+ */
+function diffCurves(
+    previous: readonly CustomCurveView[],
+    next: readonly CustomCurveView[]
+) {
+    if (previous === next) {
+        return { changed: [], order: undefined };
+    }
+    const isSameOrder =
+        previous.length === next.length &&
+        next.every((c, i) => c.id === previous[i].id);
+    if (isSameOrder) {
+        return {
+            changed: next.filter((c, i) => c !== previous[i]),
+            order: undefined
+        };
+    }
+    const known = new Set(previous);
+    return {
+        changed: next.filter((c) => !known.has(c)),
+        order: next.map((c) => c.id)
+    };
+}
+
 export function diffBankViews(previous: BankViews, next: BankViews): ViewDiff {
     return {
         presets: diffElements(
@@ -92,10 +121,7 @@ export function diffBankViews(previous: BankViews, next: BankViews): ViewDiff {
             previous.defaultModulators === next.defaultModulators
                 ? undefined
                 : next.defaultModulators,
-        customCurves:
-            previous.customCurves === next.customCurves
-                ? undefined
-                : next.customCurves
+        customCurves: diffCurves(previous.customCurves, next.customCurves)
     };
 }
 

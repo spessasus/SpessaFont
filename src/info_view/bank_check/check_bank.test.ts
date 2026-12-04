@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    CustomCurve,
     GeneratorTypes,
     Modulator,
     ModulatorSource,
@@ -12,7 +13,10 @@ import {
 import { getObjectId } from "../../utils/object_id.ts";
 import { createRemoveUnusedActions } from "../../core_backend/bank_maintenance.ts";
 import { checkBank, getFixedLoop } from "./check_bank.ts";
+import { AddCustomCurvesAction } from "../../core_backend/add_custom_curves_action.ts";
 import { SetBankFormatAction } from "../../core_backend/set_bank_format_action.ts";
+import { EditCustomCurveAction } from "../../curve_editor/edit_custom_curve_action.ts";
+import { STRAIGHT_LINE } from "../../curve_editor/curve_points.ts";
 
 function check(session: ReturnType<typeof createTestSession>) {
     publishSetUp(session);
@@ -97,7 +101,7 @@ describe("checkBank", () => {
         other.deleteZone(0, true);
 
         const issues = check(session);
-        const removed = createRemoveUnusedActions(session.document);
+        const removed = createRemoveUnusedActions(session);
 
         expect(
             issues.filter((i) => i.kind === "unusedInstrument")
@@ -167,6 +171,30 @@ describe("checkBank", () => {
                 "nonLatin1Info"
             ])
         );
+    });
+
+    it("reports an edited curve of a default modulator in SF2 mode", () => {
+        const session = createTestSession();
+        expect(kindsOf(session)).not.toContain("sfeDefaultModulators");
+        const [curve] = session.document.bank.customCurves;
+        session.history.do([
+            new EditCustomCurveAction(curve, { points: STRAIGHT_LINE }, "info")
+        ]);
+        expect(kindsOf(session)).toContain("sfeDefaultModulators");
+    });
+
+    it("reports the custom curves that a save changes or leaves out", () => {
+        const session = createTestSession();
+        const curve = new CustomCurve(STRAIGHT_LINE, "Głośność");
+        session.history.do([new AddCustomCurvesAction([curve])]);
+        expect(check(session)).toContainEqual({ kind: "unusedCurves" });
+        session.history.do([new SetBankFormatAction("sf2", "sfe")]);
+        expect(kindsOf(session)).not.toContain("unusedCurves");
+        expect(check(session)).toContainEqual({
+            kind: "nonLatin1Curve",
+            curveId: getObjectId(curve),
+            name: "Głośność"
+        });
     });
 
     it("does not report what SFe keeps in SFe mode", () => {

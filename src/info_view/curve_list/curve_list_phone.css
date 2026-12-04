@@ -1,0 +1,40 @@
+:root[data-layout="phone"] .curve_list_controls {
+    padding: 0 var(--phone-gutter);
+}
+
+:root[data-layout="phone"] .curve_list .pretty_input,
+:root[data-layout="phone"] .curve_list .pretty_button {
+    min-height: var(--phone-touch);
+    font-size: var(--phone-text-button);
+}
+
+:root[data-layout="phone"] .curve_list_row {
+    padding-inline: var(--phone-gutter);
+}
+
+/* The uses go under the name, which would be cut short beside them */
+:root[data-layout="phone"] .curve_list_edit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 0.6rem;
+}
+
+:root[data-layout="phone"] .curve_list_edit .modulator_curve {
+    grid-row: span 2;
+}
+
+:root[data-layout="phone"] .curve_list_name {
+    align-self: end;
+}
+
+:root[data-layout="phone"] .curve_list_uses {
+    align-self: start;
+    font-size: var(--phone-text-secondary);
+    text-align: start;
+}
+
+:root[data-layout="phone"] .curve_list_action {
+    flex: none;
+    width: var(--phone-touch);
+    padding: 0;
+}

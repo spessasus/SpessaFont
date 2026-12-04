@@ -4,6 +4,7 @@ import type { HistoryLabel } from "../core_backend/history_label.ts";
  * The locale key that names each history label, spelled out so the keys stay greppable.
  */
 export const HISTORY_LABEL_KEYS = {
+    addCurve: "menuBarLocale.history.addCurve",
     addInstrument: "menuBarLocale.history.addInstrument",
     addPreset: "menuBarLocale.history.addPreset",
     addSample: "menuBarLocale.history.addSample",
@@ -13,11 +14,13 @@ export const HISTORY_LABEL_KEYS = {
     changeFormat: "menuBarLocale.history.changeFormat",
     changeSampleType: "menuBarLocale.history.changeSampleType",
     convertSamples: "menuBarLocale.history.convertSamples",
+    deleteCurve: "menuBarLocale.history.deleteCurve",
     deleteInstrument: "menuBarLocale.history.deleteInstrument",
     deletePreset: "menuBarLocale.history.deletePreset",
     deleteSample: "menuBarLocale.history.deleteSample",
     deleteZone: "menuBarLocale.history.deleteZone",
     editBankInfo: "menuBarLocale.history.editBankInfo",
+    editCurve: "menuBarLocale.history.editCurve",
     editDefaultModulators: "menuBarLocale.history.editDefaultModulators",
     editGenerator: "menuBarLocale.history.editGenerator",
     editModulators: "menuBarLocale.history.editModulators",

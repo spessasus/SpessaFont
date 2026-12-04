@@ -1,0 +1,14 @@
+.curve_tools {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.curve_tools > .tool_button {
+    align-self: start;
+}
+
+.curve_tools_note {
+    color: var(--muted-font-color);
+    text-align: start;
+}

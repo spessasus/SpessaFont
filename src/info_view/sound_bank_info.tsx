@@ -6,6 +6,7 @@ import "./default_modulators/default_modulators.css";
 import "./default_modulators/default_modulators_phone.css";
 import { DefaultModulators } from "./default_modulators/default_modulators.tsx";
 import { BankCheck } from "./bank_check/bank_check.tsx";
+import { CurveList } from "./curve_list/curve_list.tsx";
 import { useBankEditor } from "../bank_editor/bank_editor_context.ts";
 import { useBankSnapshot } from "../hooks/use_bank_snapshot.ts";
 import { checkBank } from "./bank_check/check_bank.ts";
@@ -45,6 +46,11 @@ export function SoundBankInfo({ panel, onPanelChange }: SoundBankInfoProps) {
             break;
         }
 
+        case "curves": {
+            content = <CurveList onBack={() => onPanelChange("info")} />;
+            break;
+        }
+
         case "check": {
             content = <BankCheck issues={issues} />;
             break;
@@ -77,7 +83,7 @@ export function SoundBankInfo({ panel, onPanelChange }: SoundBankInfoProps) {
                 <Presence>
                     {panel === "info" ? null : (
                         <OverviewPanel>
-                            {/* The default modulators put New in their bar, so they render it */}
+                            {/* The modulators and the curves put New in their bar, so they render it */}
                             {panel === "check" ? (
                                 <OverviewPanelHeader
                                     onBack={() => onPanelChange("info")}

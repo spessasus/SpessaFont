@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
     BasicInstrument,
     type BasicSample,
+    CustomCurve,
     EmptySample,
     GeneratorTypes,
+    MIDIControllers,
     Modulator,
     ModulatorSource,
     SampleTypes
@@ -12,8 +14,10 @@ import {
     buildInstrumentView,
     buildSampleView
 } from "../core_backend/entity_views.ts";
+import { STRAIGHT_LINE } from "../curve_editor/curve_points.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import {
+    findEditedColumn,
     getModulatorColumns,
     getZoneColumns,
     type ZoneChildren
@@ -180,6 +184,16 @@ function describeModulatorColumns(
     };
 }
 
+function createCurveModulator(curve: CustomCurve) {
+    return new Modulator(
+        new ModulatorSource(MIDIControllers.modulationWheel, curve, true),
+        new ModulatorSource(),
+        GeneratorTypes.pan,
+        100,
+        0
+    );
+}
+
 describe("getModulatorColumns", () => {
     it("splits a pair whose zones have different modulators", () => {
         const { instrument, samples } = createStereoInstrument();
@@ -205,5 +219,54 @@ describe("getModulatorColumns", () => {
             [differ.zones[1].id, undefined, 1],
             [differ.zones[2].id, undefined, 1]
         ]);
+    });
+});
+
+describe("getModulatorColumns with custom curves", () => {
+    // An edit of a curve changes both zones only when they use the same one
+    it("joins a pair that uses one curve, and no pair with equal ones", () => {
+        const { instrument, samples } = createStereoInstrument();
+        const [leftZone, rightZone] = instrument.zones;
+        const curve = new CustomCurve(STRAIGHT_LINE, "Left");
+        for (const zone of [leftZone, rightZone]) {
+            zone.setModulators([createCurveModulator(curve)]);
+        }
+        const joined = describeModulatorColumns(instrument, samples);
+        expect(joined.described).toHaveLength(2);
+
+        rightZone.setModulators([
+            createCurveModulator(new CustomCurve(STRAIGHT_LINE, "Right"))
+        ]);
+        const separate = describeModulatorColumns(instrument, samples);
+        expect(separate.described).toHaveLength(3);
+    });
+});
+
+describe("findEditedColumn", () => {
+    const { instrument, samples } = createStereoInstrument();
+    const { zones } = buildInstrumentView(instrument);
+    const children = getChildren(samples);
+    const columns = getZoneColumns(zones, children);
+    const splitColumns = getZoneColumns(zones, children, true);
+    const [left, right, mono] = zones;
+
+    it("keeps a zone on its own when an edit made it equal to its partner", () => {
+        for (const zone of [left, right, mono]) {
+            const column = findEditedColumn(
+                zone.id,
+                undefined,
+                columns,
+                splitColumns
+            );
+            expect(column?.zone).toBe(zone);
+            expect(column?.linkedZone).toBeUndefined();
+        }
+    });
+
+    it("finds a pair only while it is one", () => {
+        const find = (modulatorColumns: typeof columns) =>
+            findEditedColumn(left.id, right.id, modulatorColumns, splitColumns);
+        expect(find(columns)?.linkedZone).toBe(right);
+        expect(find(splitColumns)).toBeUndefined();
     });
 });
