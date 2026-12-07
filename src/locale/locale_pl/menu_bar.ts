@@ -13,8 +13,11 @@ export const MenuBarLocale = {
             "Ten bank dźwięków zawiera skompresowane próbki. " +
             "Zapisanie go w formacie SF2 bezpowrotnie pogorszy ich jakość. Czy na pewno chcesz kontynuować?",
         warnText:
-            "Niektóre nazwy lub informacje o banku zawierają znaki spoza Latin-1 (np. ą, ż lub 日). " +
-            "Pliki banków dźwięków nie mogą ich przechować, więc zostaną zapisane błędnie. Czy na pewno chcesz kontynuować?",
+            "Niektóre nazwy zawierają znaki spoza Latin-1 (np. ą, ż lub 日). " +
+            "Pliki banków dźwięków nie mogą ich przechować w nazwach, więc zostaną zapisane błędnie. Czy na pewno chcesz kontynuować?",
+        warnTextCut:
+            "Niektóre informacje o banku są za długie dla plików {{format}} i zostaną ucięte. " +
+            "Litery spoza Latin-1 (np. ą, ż lub 日) zajmują w nich więcej miejsca. Czy na pewno chcesz kontynuować?",
         warnSFeData:
             "Ten bank dźwięków ma generatory, modulatory, pętle lub krzywe SFe, które zapisują tylko pliki SFe. " +
             "Zapis w formacie {{format}} je pominie. Czy na pewno chcesz kontynuować?",
@@ -36,6 +39,9 @@ export const MenuBarLocale = {
         warn24Bit:
             "Plik tego banku dźwięków zawiera 24-bitowe próbki. SpessaFont zachowuje z nich 16 bitów, " +
             "więc zapisany plik straci resztę. Czy na pewno chcesz kontynuować?",
+        warnBitDepth:
+            "Niektóre próbki mają więcej niż 16 bitów, a pliki {{format}} zapisują je jako 16-bitowe. " +
+            "Czy na pewno chcesz kontynuować?",
         fullscreen: "Pełny ekran",
         about: "O programie"
     },

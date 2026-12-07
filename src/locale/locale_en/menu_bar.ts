@@ -13,8 +13,11 @@ export const MenuBarLocale = {
             "This sound bank contains compressed samples. " +
             "Saving it as SF2 will result in quality loss. Are you sure you want to continue?",
         warnText:
-            "Some names or bank details use characters outside Latin-1 (like ą, ż or 日). " +
-            "Sound bank files cannot store them, so they will be saved wrong. Are you sure you want to continue?",
+            "Some names use characters outside Latin-1 (like ą, ż or 日). " +
+            "Sound bank files cannot store them in names, so they will be saved wrong. Are you sure you want to continue?",
+        warnTextCut:
+            "Some bank details are too long for {{format}} files and will be cut. " +
+            "Letters outside Latin-1 (like ą, ż or 日) take up more room there. Are you sure you want to continue?",
         warnSFeData:
             "This sound bank has SFe generators, modulators, loops or curves that only SFe files store. " +
             "Saving it as {{format}} will leave them out. Are you sure you want to continue?",
@@ -36,6 +39,9 @@ export const MenuBarLocale = {
         warn24Bit:
             "The file of this sound bank has 24-bit samples. SpessaFont keeps 16 bits of them, " +
             "so the saved file loses the rest. Are you sure you want to continue?",
+        warnBitDepth:
+            "Some samples have more than 16 bits, which {{format}} files store as 16-bit. " +
+            "Are you sure you want to continue?",
         fullscreen: "Fullscreen",
         about: "About"
     },

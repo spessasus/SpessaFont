@@ -1,4 +1,4 @@
-import { MIDIPatchTools, type SoundBankInfoData } from "spessasynth_core";
+import { MIDIPatchTools } from "spessasynth_core";
 import type {
     BankViews,
     RangeView,
@@ -6,10 +6,7 @@ import type {
 } from "../../core_backend/entity_views.ts";
 import type { MirrorTarget } from "../../synth_host/bank_mirror.ts";
 import { findUnusedIds } from "../../core_backend/bank_maintenance.ts";
-import {
-    hasInfoTextOutsideLatin1,
-    isOutsideLatin1
-} from "../../core_backend/latin1_text.ts";
+import { isOutsideLatin1 } from "../../core_backend/latin1_text.ts";
 import { isBankNumberLostInSF2 } from "../../core_backend/sf2_bank_numbers.ts";
 import { findCurve } from "../../core_backend/find_curve.ts";
 import {
@@ -55,7 +52,6 @@ export type BankIssue =
     | { kind: "longName"; target: MirrorTarget }
     | { kind: "cutName"; target: MirrorTarget }
     | { kind: "nonLatin1Name"; target: MirrorTarget }
-    | { kind: "nonLatin1Info" }
     | { kind: "nonLatin1Curve"; curveId: number; name: string }
     | { kind: "bankNumberLost"; presetId: number }
     | { kind: "sfeOnlyData"; target: MirrorTarget }
@@ -189,22 +185,15 @@ function checkZones(
 }
 
 /**
- * Lists the issues of a bank, from its views and info. Fast enough to run on every render of
- * the overview. In SFe mode what only SFe keeps (its generators, names up to 40 characters,
- * both bank numbers) is no issue.
+ * Lists the issues of a bank, from its views. Fast enough to run on every render of the
+ * overview. In SFe mode what only SFe keeps (its generators, names up to 40 characters, both
+ * bank numbers) is no issue.
  */
-export function checkBank(
-    views: BankViews,
-    info: Readonly<SoundBankInfoData>,
-    format: BankFormat
-): BankIssue[] {
+export function checkBank(views: BankViews, format: BankFormat): BankIssue[] {
     const issues = new Array<BankIssue>();
     const isSFe = format === "sfe";
     const unused = findUnusedIds(views);
 
-    if (hasInfoTextOutsideLatin1(info)) {
-        issues.push({ kind: "nonLatin1Info" });
-    }
     if (
         !isSFe &&
         getLostSFeDefaultModulators(

@@ -1,24 +1,10 @@
-/**
- * The loop of a WAV file, in frames at the file's sample rate: the first loop of its `smpl`
- * chunk, or else a `cue ` chunk with two unnamed points.
+/*
+ * Reads the chunks of an imported WAV file that spessasynth_core's WAV reader leaves out.
  */
-export interface WavLoop {
-    start: number;
-    /**
-     * Exclusive, like a sample's loop end. The chunk stores the last frame of the loop.
-     */
-    end: number;
-    sampleRate: number;
-}
 
 const SMPL_UNITY_NOTE = 12;
 const SMPL_PITCH_FRACTION = 16;
 const SMPL_LOOP_COUNT = 28;
-const SMPL_LOOPS = 36;
-const LOOP_START = 8;
-const LOOP_END = 12;
-const CUE_POINT_SIZE = 24;
-const CUE_OFFSET = 20;
 
 function readTag(view: DataView, offset: number) {
     return String.fromCodePoint(
@@ -45,7 +31,7 @@ function isTag(view: DataView, offset: number) {
     return true;
 }
 
-function isWavFile(view: DataView) {
+export function isWavFile(view: DataView) {
     return (
         view.byteLength >= 12 &&
         readTag(view, 0) === "RIFF" &&
@@ -77,69 +63,6 @@ function forEachWavChunk(
         const end = body + size;
         offset = size % 2 === 1 && !isTag(view, end) ? end + 1 : end;
     }
-}
-
-/**
- * The sample rate a WAV file stores its audio at, from its `fmt ` chunk.
- */
-export function readWavSampleRate(file: ArrayBuffer) {
-    const view = new DataView(file);
-    let sampleRate: number | undefined;
-    forEachWavChunk(view, (tag, body, size) => {
-        if (tag === "fmt " && size >= 8) {
-            sampleRate = view.getUint32(body + 4, true);
-        }
-    });
-    return sampleRate;
-}
-
-/**
- * Reads the loop a WAV file carries. The browser decodes the audio but drops the `smpl` chunk,
- * so it is read from the file here. Undefined for other files and files without a loop.
- */
-export function readWavLoop(file: ArrayBuffer): WavLoop | undefined {
-    const view = new DataView(file);
-    let loop: { start: number; end: number } | undefined;
-    let cueLoop: { start: number; end: number } | undefined;
-    let hasCueLabels = false;
-    forEachWavChunk(view, (tag, body, size) => {
-        if (
-            tag === "smpl" &&
-            size >= SMPL_LOOPS + 24 &&
-            view.getUint32(body + SMPL_LOOP_COUNT, true) > 0
-        ) {
-            const first = body + SMPL_LOOPS;
-            loop ??= {
-                start: view.getUint32(first + LOOP_START, true),
-                end: view.getUint32(first + LOOP_END, true) + 1
-            };
-        } else if (
-            tag === "cue " &&
-            size >= 4 + 2 * CUE_POINT_SIZE &&
-            view.getUint32(body, true) === 2
-        ) {
-            // Two cue points are a loop, as spessasynth_core writes one (end exclusive)
-            const point = (i: number) =>
-                view.getUint32(
-                    body + 4 + i * CUE_POINT_SIZE + CUE_OFFSET,
-                    true
-                );
-            cueLoop = { start: point(0), end: point(1) };
-        } else if (
-            tag === "LIST" &&
-            size >= 4 &&
-            readTag(view, body) === "adtl"
-        ) {
-            hasCueLabels = true;
-        }
-    });
-    // Audio editors save markers as cue points too, and name them in an "adtl" list.
-    // spessasynth_core writes its loop without names.
-    loop ??= hasCueLabels ? undefined : cueLoop;
-    const sampleRate = readWavSampleRate(file);
-    return !loop || !sampleRate || loop.end <= loop.start
-        ? undefined
-        : { ...loop, sampleRate };
 }
 
 /**

@@ -24,6 +24,10 @@ import type {
     HostPort
 } from "../synth_host/protocol.ts";
 
+// Core plays a compressed sample decoded before its decoder is ready as silence for good, so the
+// tests wait for it like `init()` and the Worker entry do
+await BasicSoundBank.ready;
+
 /**
  * Suffix appended to every element of the second copy of the sample bank,
  * so names stay unique and the snapshot can refer to elements by name.

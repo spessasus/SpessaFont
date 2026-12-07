@@ -25,6 +25,7 @@ import {
     getExportChannels
 } from "./sample_audio.ts";
 import { FLAT_EQUALIZER } from "./equalizer/equalizer.ts";
+import { encodeVorbis } from "../test_utils/test_vorbis.ts";
 
 /**
  * Adds a mono sample with a little audio, so a test has a third sample to link.
@@ -274,12 +275,34 @@ describe("ReplaceSampleAudioAction", () => {
         expect(await readAudio(session, sample)).toEqual([...data]);
     });
 
-    it("restores the compressed stream of a compressed sample", async () => {
+    it("keeps the format of a PCM sample", async () => {
         const session = createTestSession();
         const sample = session.document.samples[0];
-        const stream = new Uint8Array([1, 2, 3, 4]);
-        sample.setCompressedData(stream);
+        expect(session.getSampleFormat(sample)).toBe("s16le");
+
+        session.history.do([
+            await ReplaceSampleAudioAction.create(session, sample, {
+                data: new Float32Array([0.5, 2]),
+                sampleRate: 44_100
+            })
+        ]);
+
+        expect(session.getSampleFormat(sample)).toBe("s16le");
+        // 16-bit points clip at the edit
+        expect(await session.readSampleData(sample)).toEqual({
+            kind: "raw",
+            data: new Int16Array([16_384, 32_767]),
+            length: 2
+        });
+    });
+
+    it("stores new audio of a Vorbis sample as floats, and undo restores the stream", async () => {
+        const session = createTestSession();
+        const sample = session.document.samples[0];
+        const stream = await encodeVorbis();
+        sample.setRawData(stream, 128);
         publishSetUp(session);
+        expect(session.getSampleFormat(sample)).toBe("vorbis");
 
         session.history.do([
             await ReplaceSampleAudioAction.create(session, sample, {
@@ -287,14 +310,15 @@ describe("ReplaceSampleAudioAction", () => {
                 sampleRate: 44_100
             })
         ]);
-        const replaced = await session.readStoredData(sample);
-        expect(replaced.form).toBe("float32");
+        expect(session.getSampleFormat(sample)).toBe("audio");
 
         session.history.undo();
-        expect(await session.readStoredData(sample)).toEqual({
-            form: "vorbis",
-            data: stream
+        expect(await session.readSampleData(sample)).toEqual({
+            kind: "raw",
+            data: stream,
+            length: 128
         });
+        expect(session.getSampleFormat(sample)).toBe("vorbis");
     });
 });
 
@@ -344,6 +368,8 @@ describe("sample audio helpers", () => {
         left.loopStart = 1;
         left.loopEnd = 2;
         setAudio(session, left, [0.5, -0.25, 0.75]);
+        // Both halves hold floats, which keep what goes past full scale
+        setAudio(session, right, [0.25, 0.25, 0.25]);
 
         // The source peaks at 0.75, so only the louder version clips
         const flat = await createEqualizerActions(
@@ -351,20 +377,38 @@ describe("sample audio helpers", () => {
             [left],
             FLAT_EQUALIZER
         );
-        expect(flat.isClipping).toBe(false);
+        expect(flat.clipping).toBeUndefined();
         const louder = { ...FLAT_EQUALIZER, gain: 20 * Math.log10(2) };
-        const { actions, isClipping } = await createEqualizerActions(
+        const { actions, clipping } = await createEqualizerActions(
             session,
             [left, right],
             louder
         );
         expect(actions).toHaveLength(2);
-        expect(isClipping).toBe(true);
+        expect(clipping).toBe("onSave");
         await expectAudioRoundTrip(session, actions);
         const data = await readAudio(session, left);
         expect(data[0]).toBeCloseTo(1);
         expect(data[2]).toBeCloseTo(1.5);
         expect(left).toMatchObject({ loopStart: 1, loopEnd: 2 });
+    });
+
+    it("cuts the peaks of a 16-bit sample off when the equalizer stores it", async () => {
+        const session = createTestSession();
+        const [sample] = session.document.samples;
+        const louder = { ...FLAT_EQUALIZER, gain: 20 * Math.log10(4) };
+
+        const { actions, clipping } = await createEqualizerActions(
+            session,
+            [sample],
+            louder
+        );
+        session.history.do(actions);
+
+        expect(clipping).toBe("now");
+        expect(session.getSampleFormat(sample)).toBe("s16le");
+        const audio = await readAudio(session, sample);
+        expect(Math.max(...audio)).toBe(32_767 / 32_768);
     });
 
     it("splits stereo audio over a stereo pair and mixes it for a mono sample", async () => {
@@ -376,7 +420,8 @@ describe("sample audio helpers", () => {
             session,
             left,
             channels,
-            44_100
+            44_100,
+            "audio"
         );
         session.history.do(mono ?? []);
         expect(await readAudio(session, left)).toEqual([0.5, 0.5]);
@@ -393,7 +438,8 @@ describe("sample audio helpers", () => {
                 session,
                 right,
                 channels,
-                44_100
+                44_100,
+                "audio"
             )) ?? []
         );
         expect(await readAudio(session, right)).toEqual([0, 0]);
@@ -403,7 +449,8 @@ describe("sample audio helpers", () => {
                 session,
                 left,
                 [...channels, ...channels],
-                1
+                1,
+                "audio"
             )
         ).toBeUndefined();
     });
@@ -447,7 +494,7 @@ describe("sample audio helpers", () => {
         left.setAudioData(new Float32Array([1, 2, 3, 4]), 44_100);
         setAudio(session, right, [5, 6]);
         const exported = async (sample: BasicSample, isLoopOnly: boolean) => {
-            const channels = await getExportChannels(
+            const { channels } = await getExportChannels(
                 session,
                 sample,
                 isLoopOnly

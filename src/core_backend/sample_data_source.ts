@@ -1,4 +1,5 @@
-import type { BasicSample, SampleStoredData } from "spessasynth_core";
+import type { BasicSample } from "spessasynth_core";
+import type { SampleData, SampleFormat } from "./sample_data.ts";
 
 /**
  * Where the editor reads sample audio from. The mirror holds it, and once it runs on the
@@ -11,7 +12,12 @@ export interface SampleDataSource {
     readAudio(sample: BasicSample): Promise<Float32Array>;
 
     /**
-     * The data as the sample stores it, which an undo can restore without re-encoding.
+     * The data as the sample stores it, which an undo can restore without encoding it again.
      */
-    readStoredData(sample: BasicSample): Promise<SampleStoredData>;
+    readSampleData(sample: BasicSample): Promise<SampleData>;
+
+    /**
+     * How the sample stores its data, which an edit keeps.
+     */
+    getSampleFormat(sample: BasicSample): SampleFormat;
 }

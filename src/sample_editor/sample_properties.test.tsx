@@ -51,7 +51,7 @@ const SAMPLE: SampleView = {
     type: SampleTypes.monoSample,
     linkedSampleId: undefined,
     length: 100,
-    isCompressed: false,
+    format: "s16le",
     usedBy: [],
     audioRevision: 0
 };

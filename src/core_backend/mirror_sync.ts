@@ -1,6 +1,10 @@
-import type { BasicSample, SampleStoredData } from "spessasynth_core";
-import { copyStoredData } from "../synth_host/bank_mirror.ts";
+import type { BasicSample } from "spessasynth_core";
 import type { SampleCopyRef } from "../synth_host/protocol.ts";
+import {
+    copySampleData,
+    getSampleData,
+    type SampleData
+} from "./sample_data.ts";
 import type { BankDocument } from "./bank_document.ts";
 import type { BankSnapshot, BankStore } from "./bank_store.ts";
 import type { SynthClient } from "./synth_client.ts";
@@ -127,7 +131,7 @@ export class MirrorSync {
             return;
         }
         const views = diffBankViews(previous.views, snapshot.views);
-        const sampleData = new Map<number, SampleStoredData>();
+        const sampleData = new Map<number, SampleData>();
         const sampleCopies = new Map<number, SampleCopyRef>();
         const sampleRestores = new Map<number, number>();
         // One lookup for the commit, as a conversion changes every sample
@@ -158,12 +162,15 @@ export class MirrorSync {
             } else if (copy) {
                 this.pendingCopies.delete(sample);
                 sampleCopies.set(view.id, copy);
-            } else if (sample.hasData) {
+            } else {
                 // A new empty sample has nothing to send, and the mirror's copy is empty too
-                sampleData.set(view.id, copyStoredData(sample.getStoredData()));
+                const data = getSampleData(sample);
+                if (data) {
+                    sampleData.set(view.id, copySampleData(data));
+                }
             }
-            // The editor's samples hold data only on its way to the mirror. The length and
-            // the stored form stay, for the views.
+            // The editor's samples hold data only on its way to the mirror. The length stays,
+            // and the store keeps the format, for the views.
             sample.releaseData();
         }
         this.client.patchBank(this.sessionId, {

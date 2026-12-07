@@ -1,9 +1,11 @@
+import { BasicSoundBank } from "spessasynth_core";
 import { logWarn } from "../utils/core_utils.ts";
 import { SynthHost, type SynthHostOptions } from "./synth_host.ts";
 
 /*
- * The Worker the synthesizer host runs in. It says "loaded" once its modules run, so a host
- * that moves here sends its sample data only to a Worker that works. The first message brings
+ * The Worker the synthesizer host runs in. It says "loaded" once its modules run and core's
+ * sample decoder is ready, so a host that moves here sends its sample data only to a Worker
+ * that works. The first message brings
  * the options (with that data, for a move) and the port to talk on, and the Worker answers
  * "ready" once the host is running.
  */
@@ -45,4 +47,12 @@ addEventListener(
     { once: true }
 );
 
+// Core plays a compressed sample decoded before its decoder is ready as silence until the sample
+// gets new data, so the host starts after it
+try {
+    await BasicSoundBank.ready;
+} catch (error) {
+    // Compressed samples play as silence then, everything else works
+    logWarn("The sample decoder did not load.", error);
+}
 postMessage("loaded");

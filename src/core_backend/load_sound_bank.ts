@@ -1,5 +1,15 @@
-import { BasicMIDI, BasicSoundBank, SoundBankLoader } from "spessasynth_core";
+import {
+    BasicMIDI,
+    type BasicSample,
+    BasicSoundBank,
+    SoundBankLoader
+} from "spessasynth_core";
 import { SOFTWARE_NAME } from "../utils/software_name.ts";
+import {
+    getSampleData,
+    getSampleFormat,
+    type SampleFormat
+} from "./sample_data.ts";
 
 const SAMPLE_BANK_FILE = BasicSoundBank.getSampleSoundBankFile();
 
@@ -8,6 +18,10 @@ const SAMPLE_BANK_FILE = BasicSoundBank.getSampleSoundBankFile();
  */
 export interface LoadedBank {
     bank: BasicSoundBank;
+    /**
+     * How each sample stores its data, which the editor's samples do not hold.
+     */
+    sampleFormats: ReadonlyMap<BasicSample, SampleFormat>;
     file: ArrayBuffer;
     /**
      * Whether the file has 24-bit sample data, of which core reads 16 bits.
@@ -17,8 +31,24 @@ export interface LoadedBank {
 
 /**
  * The editor's bank has the structure only. The mirror loads the file again with the samples.
+ * The editor's samples get their data, as views into the file, only to read how it is stored.
  */
-const EDITOR_LOAD_OPTIONS = { sampleData: false };
+const EDITOR_LOAD_OPTIONS = { sampleData: true, copySampleData: false };
+
+/**
+ * Parses the bank, reads how each sample stores its data and drops the data.
+ */
+function parseBank(file: ArrayBuffer) {
+    const bank = SoundBankLoader.fromArrayBuffer(file, EDITOR_LOAD_OPTIONS);
+    const sampleFormats = new Map<BasicSample, SampleFormat>();
+    for (const sample of bank.samples) {
+        const data = getSampleData(sample);
+        // A full load gives every sample data, even an empty one
+        sampleFormats.set(sample, data ? getSampleFormat(data) : "s16le");
+        sample.releaseData();
+    }
+    return { bank, sampleFormats };
+}
 
 function readFourCC(view: DataView, offset: number) {
     return String.fromCodePoint(
@@ -64,7 +94,7 @@ function hasSm24Chunk(file: ArrayBuffer) {
 
 function loadFile(file: ArrayBuffer) {
     return {
-        bank: SoundBankLoader.fromArrayBuffer(file, EDITOR_LOAD_OPTIONS),
+        ...parseBank(file),
         file,
         has24BitSamples: hasSm24Chunk(file)
     };
@@ -93,20 +123,12 @@ export function loadSoundBank(buf: ArrayBuffer): LoadedBank {
 }
 
 /**
- * Compressed samples whose length core cannot read from their Ogg pages, so the editor's bank
- * says 0: FLAC data and broken streams, which core decodes to silence or in part.
- */
-export function getUndecodableSamples(bank: BasicSoundBank) {
-    return bank.samples.filter((s) => s.isCompressed && s.sampleLength === 0);
-}
-
-/**
  * A new, unnamed bank based on the built-in sample bank.
  */
 export function loadNewBank(): LoadedBank {
     const file = SAMPLE_BANK_FILE.slice();
-    const bank = SoundBankLoader.fromArrayBuffer(file, EDITOR_LOAD_OPTIONS);
+    const { bank, sampleFormats } = parseBank(file);
     bank.soundBankInfo.software = SOFTWARE_NAME;
     bank.soundBankInfo.name = "";
-    return { bank, file, has24BitSamples: false };
+    return { bank, sampleFormats, file, has24BitSamples: false };
 }

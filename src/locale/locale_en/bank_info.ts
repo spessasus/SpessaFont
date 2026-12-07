@@ -58,8 +58,6 @@ export const BankInfoLocale = {
         cutName:
             "Longer than {{length}} characters, which SF2, SF3 and SFe saves cut (DLS keeps the whole name):",
         nonLatin1Name: "Has characters that saved files cannot keep:",
-        nonLatin1Info:
-            "The bank information has characters that saved files cannot keep.",
         nonLatin1Curve:
             "The curve {{name}} has characters that saved files cannot keep.",
         unusedCurves:

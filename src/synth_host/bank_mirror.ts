@@ -8,7 +8,6 @@ import {
     Generator,
     Modulator,
     ModulatorSource,
-    type SampleStoredData,
     SampleTypes,
     SoundBankLoader,
     type SoundBankInfoData
@@ -28,6 +27,13 @@ import type {
     ElementDiff,
     ViewDiff
 } from "../core_backend/view_diff.ts";
+import {
+    getSampleData,
+    getSampleFormat,
+    type SampleData,
+    setSampleData,
+    shareOwnSampleData
+} from "../core_backend/sample_data.ts";
 
 /*
  * The mirror is a second copy of one bank, which the synthesizer plays and which holds the sample
@@ -57,7 +63,7 @@ export interface MirrorPatch {
     /**
      * The new data of samples whose audio changed, by id.
      */
-    readonly sampleData: ReadonlyMap<number, SampleStoredData>;
+    readonly sampleData: ReadonlyMap<number, SampleData>;
     /**
      * New samples whose data is a copy of a sample in a mirror (pasted or duplicated), by id.
      */
@@ -65,10 +71,10 @@ export interface MirrorPatch {
 }
 
 /**
- * The data a pasted sample gets, shared with its source (see `shareOwnStoredData`).
+ * The data a pasted sample gets, shared with its source (see `shareOwnSampleData`).
  */
 export interface SampleCopySource {
-    readonly data: SampleStoredData;
+    readonly data: SampleData;
 }
 
 /**
@@ -90,28 +96,6 @@ export interface MirrorTarget {
 }
 
 const UNSET_RANGE = { min: -1, max: 127 };
-
-/**
- * A copy, so two samples never share an array that one of them changes.
- */
-export function copyStoredData(stored: SampleStoredData): SampleStoredData {
-    return stored.form === "float32"
-        ? { form: stored.form, data: stored.data.slice() }
-        : { form: stored.form, data: stored.data.slice() };
-}
-
-/**
- * The same data when its array is its own, which is safe to share as nothing changes stored
- * data in place (an edit or a conversion gives the sample new arrays). Data loaded from a file
- * is a view into all of it, and sharing that would keep the whole file alive after its bank
- * closes, so only the sample's own bytes are copied then.
- */
-export function shareOwnStoredData(stored: SampleStoredData) {
-    const { data } = stored;
-    return data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
-        ? stored
-        : copyStoredData(stored);
-}
 
 type GetId = (element: object) => number;
 
@@ -453,13 +437,15 @@ export class BankMirror {
         // Before the zones and the default modulators, which look their curves up
         this.applyCurves(views.customCurves);
         this.applySamples(views.samples);
-        for (const [id, stored] of patch.sampleData) {
-            getOrThrow(this.samples, id, "sample").setStoredData(stored);
+        // After the samples' views, so new audio keeps the sample rate they set
+        for (const [id, data] of patch.sampleData) {
+            setSampleData(getOrThrow(this.samples, id, "sample"), data);
         }
         // Pasted and duplicated samples share their source's own arrays
         for (const [id, source] of patch.sampleCopies) {
-            getOrThrow(this.samples, id, "sample").setStoredData(
-                shareOwnStoredData(source.data)
+            setSampleData(
+                getOrThrow(this.samples, id, "sample"),
+                shareOwnSampleData(source.data)
             );
         }
         // Presets first, so a removed preset lets go of its instruments before they are removed
@@ -517,8 +503,9 @@ export class BankMirror {
             })
         );
         const samples = new Array<SampleView>();
-        const sampleData = new Map<number, SampleStoredData>();
+        const sampleData = new Map<number, SampleData>();
         for (const [id, sample] of this.samples) {
+            const data = getSampleData(sample);
             samples.push({
                 id,
                 name: sample.name,
@@ -532,12 +519,12 @@ export class BankMirror {
                     ? getId(sample.linkedSample)
                     : undefined,
                 length: sample.sampleLength,
-                isCompressed: sample.isCompressed,
+                format: data ? getSampleFormat(data) : "s16le",
                 usedBy: [],
                 audioRevision: 0
             });
-            if (sample.hasData) {
-                sampleData.set(id, sample.getStoredData());
+            if (data) {
+                sampleData.set(id, data);
             }
         }
         const instruments = bank.instruments.map(

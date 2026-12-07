@@ -1,5 +1,6 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
+import { BasicSoundBank } from "spessasynth_core";
 import { LocaleList } from "./locale/locale_list.ts";
 import { loadSettings } from "./settings/save_load/load.ts";
 import {
@@ -94,6 +95,14 @@ export async function init() {
         interpolation: { escapeValue: false }
     });
     syncElectronUnloadPrompt();
+    // Core plays a compressed sample decoded before its decoder is ready as silence until the
+    // sample gets new data, and fails to load SF2Pack files. Banks load on this thread, and the
+    // host runs here when the Worker cannot
+    try {
+        await BasicSoundBank.ready;
+    } catch (error) {
+        logError("The sample decoder did not load.", error);
+    }
     // The app works without it, so rendering does not wait for it
     void registerServiceWorker();
     return { settings, launchAction };

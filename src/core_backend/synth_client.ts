@@ -1,4 +1,4 @@
-import type { SampleStoredData } from "spessasynth_core";
+import type { SampleData } from "./sample_data.ts";
 import type { MirrorIds, MirrorTarget } from "../synth_host/bank_mirror.ts";
 import type {
     ForwardedSynthEvent,
@@ -195,7 +195,7 @@ export class SynthClient {
         // The sample data is a copy made for the mirror, so it moves instead of being copied again
         const transfer = Array.from(
             patch.sampleData.values(),
-            (stored) => stored.data.buffer
+            (sampleData) => sampleData.data.buffer
         );
         this.send({ type: "patch", sessionId, patch }, transfer);
     }
@@ -231,12 +231,9 @@ export class SynthClient {
         });
     }
 
-    public readStoredData(
-        sessionId: number,
-        id: number
-    ): Promise<SampleStoredData> {
+    public readSampleData(sessionId: number, id: number): Promise<SampleData> {
         return this.request({
-            type: "readStoredData",
+            type: "readSampleData",
             requestId: this.nextRequest++,
             sessionId,
             id
@@ -257,15 +254,6 @@ export class SynthClient {
             undefined,
             [file]
         );
-    }
-
-    public readSampleLengths(sessionId: number, ids: number[]) {
-        return this.request({
-            type: "readSampleLengths",
-            requestId: this.nextRequest++,
-            sessionId,
-            ids
-        });
     }
 
     public write(

@@ -4,8 +4,7 @@ import {
     BasicSoundBank,
     DEFAULT_SYNTH_MODE,
     MIDIUtils,
-    type SampleEncodingFunction,
-    type SampleStoredData,
+    type ProgressFunction,
     type SF2VersionTag,
     SoundBankLoader,
     type SoundBankWriteOptions,
@@ -17,15 +16,25 @@ import {
 import { KEYBOARD_TARGET_CHANNEL } from "../keyboard/target_channel.ts";
 import { createPreviewPreset } from "../core_backend/preview_preset.ts";
 import { isElementDiffEmpty } from "../core_backend/view_diff.ts";
-import { logError } from "../utils/core_utils.ts";
+import { logError, logWarn } from "../utils/core_utils.ts";
 import {
     BankMirror,
-    copyStoredData,
     type MirrorIds,
-    shareOwnStoredData,
     type MirrorTarget,
     type SampleCopySource
 } from "./bank_mirror.ts";
+import {
+    copySampleData,
+    createEmptySampleData,
+    encodeSampleData,
+    getSampleData,
+    getSampleFormat,
+    isCompressedFormat,
+    isSameSampleData,
+    type SampleData,
+    setSampleData,
+    shareOwnSampleData
+} from "../core_backend/sample_data.ts";
 import type {
     ConversionReport,
     ForwardedSynthEvent,
@@ -65,6 +74,11 @@ const MAIN_BANK = "main";
  * Seconds of synth time between status updates, which caps the menu bar re-renders.
  */
 const STATUS_INTERVAL = 0.1;
+/**
+ * The highest sample rate libvorbis has an encoder setup for, measured with the
+ * wasm-media-encoders build that `encode_vorbis.ts` uses. It cannot use a rate of 0 either.
+ */
+const VORBIS_MAX_SAMPLE_RATE = 200_000;
 
 const SAMPLE_BANK_FILE = BasicSoundBank.getSampleSoundBankFile();
 
@@ -102,11 +116,13 @@ function isForwarded(event: { type: string }): event is ForwardedSynthEvent {
 }
 
 function captureState(sample: BasicSample) {
+    const data = getSampleData(sample);
     return {
         sampleRate: sample.sampleRate,
         loopStart: sample.loopStart,
         loopEnd: sample.loopEnd,
-        form: sample.storedForm ?? "s16le",
+        // A sample without data is left out of the conversion, so this is never used
+        format: data ? getSampleFormat(data) : "s16le",
         length: sample.sampleLength
     };
 }
@@ -116,7 +132,7 @@ function isSameState(a: SampleState, b: SampleState) {
         a.sampleRate === b.sampleRate &&
         a.loopStart === b.loopStart &&
         a.loopEnd === b.loopEnd &&
-        a.form === b.form &&
+        a.format === b.format &&
         a.length === b.length
     );
 }
@@ -126,16 +142,17 @@ function isSameVersion(a: SF2VersionTag, b: SF2VersionTag) {
 }
 
 /**
- * The version of the file a save writes. Core's writers pick it from what they write and
- * leave the bank's own version alone, so the editor's follows the save through this.
+ * The version of the file a save writes. Core's writers pick it from the format and leave the
+ * bank's own version alone, so the editor's follows the save through this.
  */
 function getWrittenVersion(bank: BasicSoundBank, format: WriteFormat) {
     switch (format) {
-        case "sf2":
+        case "sf2": {
+            return { major: 2, minor: 4 };
+        }
+
         case "sf3": {
-            return bank.samples.some((s) => s.isCompressed)
-                ? { major: 3, minor: 0 }
-                : { major: 2, minor: 4 };
+            return { major: 3, minor: 0 };
         }
 
         case "sf4": {
@@ -154,10 +171,12 @@ function writeBank(
     options: Partial<SoundBankWriteOptions>
 ) {
     switch (format) {
-        case "sf2":
-        case "sf3": {
-            // An SF2 write keeps compressed samples compressed, which preserves SF3 on "auto"
+        case "sf2": {
             return bank.writeSF2(options);
+        }
+
+        case "sf3": {
+            return bank.writeSF3(options);
         }
 
         case "sf4": {
@@ -171,10 +190,97 @@ function writeBank(
 }
 
 /**
+ * The sample's audio, or undefined when core cannot decode it (FLAC, a broken file).
+ * @param fallback what the caller does instead, for the log
+ */
+function tryGetAudioData(sample: BasicSample, fallback: string) {
+    try {
+        return sample.getAudioData();
+    } catch (error) {
+        logWarn(`Cannot decode ${sample.name}, ${fallback}.`, error);
+        return undefined;
+    }
+}
+
+/**
+ * Whether the sample holds Vorbis or data core cannot play (see `isCompressedFormat`). Core's
+ * `AudioFiles.isCompressed` is true for A-law too.
+ */
+function isCompressedSample(sample: BasicSample) {
+    const data = getSampleData(sample);
+    return data !== undefined && isCompressedFormat(getSampleFormat(data));
+}
+
+/**
+ * Decodes the compressed samples to 16-bit, which an SF2 file stores, for an explicit SF2 save.
+ * Data core cannot decode becomes one silent point without a loop, as core's writers store it.
+ * Core's SF2 writer turns the other formats into 16-bit itself, and the samples keep theirs.
+ */
+function decodeSamples(
+    samples: readonly BasicSample[],
+    progressFunction: ProgressFunction
+) {
+    for (const [i, sample] of samples.entries()) {
+        if (isCompressedSample(sample)) {
+            let audio = tryGetAudioData(sample, "saving silence");
+            if (!audio) {
+                audio = new Float32Array(1);
+                // The loop would point past the one point
+                sample.loopStart = 0;
+                sample.loopEnd = 0;
+            }
+            setSampleData(
+                sample,
+                encodeSampleData(audio, "s16le", sample.sampleRate)
+            );
+        }
+        progressFunction((i + 1) / samples.length);
+    }
+}
+
+/**
+ * Compresses the samples as Ogg Vorbis, for an explicit SF3 save. A-law is compressed too, as
+ * SF3 players expect Vorbis. Vorbis samples stay as they are, and so does data core cannot
+ * decode (FLAC, ADPCM, a stereo WAV file), which core's SF3 writer stores unchanged.
+ * libvorbis cannot use a rate of 0 or one above `VORBIS_MAX_SAMPLE_RATE`, so those samples are
+ * not compressed: an SF3 file stores PCM as 16-bit and A-law as it is.
+ * Throws when a sample fails to encode, so the save does not write a half compressed bank.
+ */
+async function compressSamples(
+    samples: readonly BasicSample[],
+    encode: (audio: Float32Array, sampleRate: number) => Promise<Uint8Array>,
+    progressFunction: ProgressFunction
+) {
+    for (const [i, sample] of samples.entries()) {
+        const { sampleRate } = sample;
+        const audio =
+            !isCompressedSample(sample) &&
+            sampleRate > 0 &&
+            sampleRate <= VORBIS_MAX_SAMPLE_RATE
+                ? tryGetAudioData(sample, "saving it unchanged")
+                : undefined;
+        if (audio) {
+            let stream: Uint8Array;
+            try {
+                stream = await encode(audio, sampleRate);
+            } catch (error) {
+                throw new Error(
+                    `Failed to compress ${sample.name}: ${getErrorMessage(error)}`,
+                    { cause: error }
+                );
+            }
+            // The encoder keeps the rate, so the length and the loop points stay
+            sample.setRawData(stream, sample.sampleLength);
+        }
+        progressFunction((i + 1) / samples.length);
+    }
+}
+
+/**
  * A sample's data and state when a write started.
  */
 interface StartState {
-    readonly stored: SampleStoredData | undefined;
+    readonly data: SampleData | undefined;
     readonly state: SampleState;
 }
 
@@ -233,7 +339,7 @@ export class SynthHost {
     /**
      * The data of the copied samples, by their ids, for pasting.
      */
-    private clipboardData = new Map<number, SampleStoredData>();
+    private clipboardData = new Map<number, SampleData>();
 
     /**
      * The sample data before and after each conversion, for its undo and redo, by session and
@@ -241,7 +347,7 @@ export class SynthHost {
      */
     private readonly snapshots = new Map<
         number,
-        Map<number, ReadonlyMap<number, SampleStoredData>>
+        Map<number, ReadonlyMap<number, SampleData>>
     >();
     private nextSnapshot = 1;
     /**
@@ -530,22 +636,23 @@ export class SynthHost {
         const mirror = this.getMirror(sessionId);
         const sampleData = new Map(patch.sampleData);
         for (const [id, snapshotId] of patch.sampleRestores) {
-            const stored = this.snapshots
+            const restored = this.snapshots
                 .get(sessionId)
                 ?.get(snapshotId)
                 ?.get(id);
-            if (!stored) {
+            if (!restored) {
                 throw new Error(`Snapshot ${snapshotId} has no sample ${id}.`);
             }
             // Shared with the snapshot, which nothing changes in place
-            sampleData.set(id, stored);
+            sampleData.set(id, restored);
         }
         const sampleCopies = new Map<number, SampleCopySource>();
         for (const [id, ref] of patch.sampleCopies) {
             const data =
                 ref.from === "clipboard"
                     ? this.clipboardData.get(ref.id)
-                    : this.getSample(ref.sessionId, ref.id).getStoredData();
+                    : (getSampleData(this.getSample(ref.sessionId, ref.id)) ??
+                      createEmptySampleData());
             if (!data) {
                 throw new Error(`The clipboard has no sample ${ref.id}.`);
             }
@@ -616,7 +723,7 @@ export class SynthHost {
 
     private addSnapshot(
         sessionId: number,
-        data: ReadonlyMap<number, SampleStoredData>
+        data: ReadonlyMap<number, SampleData>
     ) {
         let snapshots = this.snapshots.get(sessionId);
         if (!snapshots) {
@@ -689,18 +796,19 @@ export class SynthHost {
             binary: undefined,
             conversion: undefined,
             error: getErrorMessage(error),
-            failure,
-            hasCompressedSamples: false
+            failure
         });
 
         // Loaded before anything changes, so a missing encoder gets its own message
-        let compressionFunction: SampleEncodingFunction | undefined;
+        let encode:
+            | ((audio: Float32Array, sampleRate: number) => Promise<Uint8Array>)
+            | undefined;
         if (options.convert === "compressed") {
             try {
                 const { encodeVorbis, loadVorbisEncoder } =
                     await import("../core_backend/encode_vorbis.ts");
                 await loadVorbisEncoder();
-                compressionFunction = encodeVorbis;
+                encode = encodeVorbis;
             } catch (error) {
                 logError("Failed to load the Vorbis encoder.", error);
                 return failed(error, "encoderUnavailable");
@@ -709,21 +817,23 @@ export class SynthHost {
 
         const start = new Map<BasicSample, StartState>();
         for (const sample of bank.samples) {
-            const stored = sample.hasData ? sample.getStoredData() : undefined;
-            start.set(sample, { stored, state: captureState(sample) });
+            start.set(sample, {
+                data: getSampleData(sample),
+                state: captureState(sample)
+            });
         }
         const versionBefore = { ...bank.soundBankInfo.version };
         const getChanged = () =>
             [...start].filter(
                 ([sample, old]) =>
-                    old.stored !== undefined &&
-                    (sample.getStoredData().data !== old.stored.data ||
+                    old.data !== undefined &&
+                    (!isSameSampleData(getSampleData(sample), old.data) ||
                         !isSameState(captureState(sample), old.state))
             );
         const restore = (changed: [BasicSample, StartState][]) => {
             for (const [sample, old] of changed) {
-                if (old.stored) {
-                    sample.setStoredData(old.stored);
+                if (old.data) {
+                    setSampleData(sample, old.data);
                 }
                 sample.sampleRate = old.state.sampleRate;
                 sample.loopStart = old.state.loopStart;
@@ -735,15 +845,9 @@ export class SynthHost {
         let binary: ArrayBuffer;
         try {
             if (options.convert === "pcm") {
-                await bank.setSampleFormat({ format: "pcm", progressFunction });
-            } else if (compressionFunction) {
-                // Otherwise a sample that fails stays PCM and the bank saves as SF3 anyway
-                await bank.setSampleFormat({
-                    format: "compressed",
-                    compressionFunction,
-                    progressFunction,
-                    rejectOnFailure: true
-                });
+                decodeSamples(bank.samples, progressFunction);
+            } else if (encode) {
+                await compressSamples(bank.samples, encode, progressFunction);
             }
             const isClosing = this.heldCommands
                 .get(sessionId)
@@ -778,31 +882,29 @@ export class SynthHost {
                     sessionId,
                     new Map(
                         changed.flatMap(([sample, old]) =>
-                            old.stored ? [[getId(sample), old.stored]] : []
+                            old.data ? [[getId(sample), old.data]] : []
                         )
                     )
                 ),
                 afterSnapshot: this.addSnapshot(
                     sessionId,
                     new Map(
-                        changed.map(([sample]) => [
-                            getId(sample),
-                            sample.getStoredData()
-                        ])
+                        changed.flatMap(([sample]) => {
+                            const data = getSampleData(sample);
+                            return data ? [[getId(sample), data]] : [];
+                        })
                     )
                 ),
                 versionBefore,
                 versionAfter
             };
         }
-        const hasCompressedSamples = bank.samples.some((s) => s.isCompressed);
         restore(changed);
         return {
             binary,
             conversion,
             error: undefined,
-            failure: undefined,
-            hasCompressedSamples
+            failure: undefined
         };
     }
 
@@ -810,10 +912,13 @@ export class SynthHost {
         switch (request.type) {
             case "readAudio": {
                 const sample = this.getSample(request.sessionId, request.id);
-                // A copy, as the decoded data may be what the synthesizer plays, or a view
-                // into the file
                 const wasDecoded = sample.isDecoded;
-                const audio = sample.getAudioData().slice();
+                // A copy, as the decoded data may be what the synthesizer plays, or a view
+                // into the file. Core plays data it cannot decode as silence, so the editor
+                // shows silence
+                const audio =
+                    tryGetAudioData(sample, "showing silence")?.slice() ??
+                    new Float32Array(sample.sampleLength);
                 // The editor reads every sample it shows, the Worker should not keep them all
                 // decoded. One the synthesizer decoded stays.
                 if (!wasDecoded) {
@@ -822,27 +927,16 @@ export class SynthHost {
                 return audio;
             }
 
-            case "readStoredData": {
+            case "readSampleData": {
                 const sample = this.getSample(request.sessionId, request.id);
+                const data = getSampleData(sample);
                 // Only the sample's own bytes: data loaded from a file is a view into all of it
-                const wasDecoded = sample.isDecoded;
-                const stored = copyStoredData(sample.getStoredData());
-                // A DLS sample decodes to give its stored data
-                if (!wasDecoded) {
-                    sample.releaseDecoded();
-                }
-                return stored;
+                return data ? copySampleData(data) : createEmptySampleData();
             }
 
             case "openBank": {
                 this.openBank(request.sessionId, request.file, request.ids);
                 return undefined;
-            }
-
-            case "readSampleLengths": {
-                return request.ids.map(
-                    (id) => this.getSample(request.sessionId, id).sampleLength
-                );
             }
 
             case "write": {
@@ -879,7 +973,7 @@ export class SynthHost {
                 transfer.push(value.buffer);
             } else if (value && "binary" in value && value.binary) {
                 transfer.push(value.binary);
-            } else if (value && "form" in value) {
+            } else if (value && "kind" in value) {
                 transfer.push(value.data.buffer);
             }
             this.send(
@@ -909,9 +1003,8 @@ export class SynthHost {
     private handleCommand(command: HostCommand) {
         switch (command.type) {
             case "readAudio":
-            case "readStoredData":
+            case "readSampleData":
             case "openBank":
-            case "readSampleLengths":
             case "write":
             case "loadSong": {
                 void this.runRequest(command);
@@ -1021,7 +1114,13 @@ export class SynthHost {
                         if (!sample) {
                             throw new Error(`No sample ${id} to copy.`);
                         }
-                        return [id, shareOwnStoredData(sample.getStoredData())];
+                        const data = getSampleData(sample);
+                        return [
+                            id,
+                            data
+                                ? shareOwnSampleData(data)
+                                : createEmptySampleData()
+                        ];
                     })
                 );
                 return;

@@ -10,6 +10,7 @@ import { createInstrumentFromSamples } from "../../menu_list/link_actions.ts";
 import { useLayout } from "../../layout/layout_context.ts";
 import { ChevronRightIcon } from "../../utils/icons/app_icons.tsx";
 import { InstrumentIcon } from "../../utils/icons/player_icons.tsx";
+import { isCompressedFormat } from "../../core_backend/sample_data.ts";
 
 interface LinkedInstrumentsProps {
     /**
@@ -62,7 +63,7 @@ export function LinkedInstruments({ sampleId }: LinkedInstrumentsProps) {
 
     return (
         <div className={"bottom_bar"}>
-            {sample.isCompressed && (
+            {isCompressedFormat(sample.format) && (
                 <div>
                     <strong>
                         <i className={"warning"}>

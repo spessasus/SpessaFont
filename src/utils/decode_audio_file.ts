@@ -1,4 +1,3 @@
-import { readWavSampleRate } from "../menu_list/wav_loop.ts";
 import { logWarn } from "./core_utils.ts";
 
 /**
@@ -29,15 +28,16 @@ export interface AudioDecoder {
 }
 
 /**
- * Decodes an audio file at the rate it was recorded at where that rate can be read (WAV and
- * FLAC), so a 22 kHz file is not stored at the engine's 48 kHz, twice the size. Other files, and
- * rates an offline context does not take, decode at the fallback context's rate.
+ * Decodes an audio file at the rate it was recorded at where that rate can be read (FLAC), so a
+ * 22 kHz file is not stored at the engine's 48 kHz, twice the size. Other files, and rates an
+ * offline context does not take, decode at the fallback context's rate. spessasynth_core reads
+ * WAV files before this, see `decodeImportedAudio`.
  */
 export async function decodeAudioFile(
     fallback: AudioDecoder,
     data: ArrayBuffer
 ) {
-    const rate = readWavSampleRate(data) ?? readFLACSampleRate(data);
+    const rate = readFLACSampleRate(data);
     if (rate !== undefined && typeof OfflineAudioContext !== "undefined") {
         try {
             // Decoding takes the buffer, a copy keeps it for the fallback

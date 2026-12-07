@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { audioToWav } from "spessasynth_core";
+import { AudioFiles } from "spessasynth_core";
 import {
     createSamplesImportActions,
+    decodeImportedAudio,
     PLAIN_IMPORT,
     prepareImportedAudio
 } from "./import_sample.ts";
-import { readWavLoop, readWavRootKey } from "./wav_loop.ts";
+import { readWavRootKey } from "./wav_file.ts";
+import { createRawWav } from "../test_utils/raw_wav.ts";
 
 /**
  * 1000 frames: silence, then a sine wave.
@@ -64,7 +66,9 @@ describe("prepareImportedAudio", () => {
  * A WAV file with a `smpl` chunk that loops frames 10 to 19.
  */
 function createLoopedWav() {
-    const wav = new Uint8Array(audioToWav([new Float32Array(32)], 22_050));
+    const wav = new Uint8Array(
+        AudioFiles.writeWAV([new Float32Array(32)], 22_050)
+    );
     const smpl = new DataView(new ArrayBuffer(8 + 60));
     for (const [i, c] of [..."smpl"].entries()) {
         smpl.setUint8(i, c.codePointAt(0) ?? 0);
@@ -128,95 +132,33 @@ function createWav(chunks: Uint8Array[]) {
 }
 
 /**
- * A `smpl` chunk body that loops frames 5 to 20, with a unity note.
+ * A `smpl` chunk body without loops, with E4 as the unity note and the pitch fraction above it.
  */
-function smplBody(unityNote = 60, fraction = 0) {
-    const body = new DataView(new ArrayBuffer(60));
-    body.setUint32(12, unityNote, true);
+function smplBody(fraction = 0) {
+    const body = new DataView(new ArrayBuffer(36));
+    body.setUint32(12, 64, true);
     body.setUint32(16, fraction, true);
-    body.setUint32(28, 1, true);
-    body.setUint32(36 + 8, 5, true);
-    body.setUint32(36 + 12, 20, true);
     return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
 }
 
-/**
- * A `cue ` chunk body with two points, at frames 10 and 90.
- */
-function cueBody() {
-    const body = new DataView(new ArrayBuffer(4 + 2 * 24));
-    body.setUint32(0, 2, true);
-    body.setUint32(4 + 20, 10, true);
-    body.setUint32(4 + 24 + 4, 1, true);
-    body.setUint32(4 + 24 + 20, 90, true);
-    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-}
-
-describe("WAV chunks", () => {
-    it("finds the loop after an odd sized chunk that was not padded", () => {
-        const wav = createWav([
-            riffChunk("data", new Uint8Array(33), false),
-            riffChunk("smpl", smplBody())
-        ]);
-        expect(readWavLoop(wav)).toEqual({
-            start: 5,
-            end: 21,
-            sampleRate: 22_050
-        });
-    });
-
-    it("takes two named cue points as markers, not a loop", () => {
-        const labels = new Uint8Array(4 + 12);
-        labels.set(new TextEncoder().encode("adtllabl"), 0);
-        const wav = createWav([
-            riffChunk("data", new Uint8Array(100)),
-            riffChunk("cue ", cueBody()),
-            riffChunk("LIST", labels)
-        ]);
-        expect(readWavLoop(wav)).toBeUndefined();
-        const unnamed = createWav([
-            riffChunk("data", new Uint8Array(100)),
-            riffChunk("cue ", cueBody())
-        ]);
-        expect(readWavLoop(unnamed)?.start).toBe(10);
-    });
-
+describe("readWavRootKey", () => {
     it("reads the unity note and the pitch fraction as the root key", () => {
         // A quarter of a semitone above E4
         const wav = createWav([
             riffChunk("data", new Uint8Array(100)),
-            riffChunk("smpl", smplBody(64, 0x40_00_00_00))
+            riffChunk("smpl", smplBody(0x40_00_00_00))
         ]);
         expect(readWavRootKey(wav)).toEqual({ key: 64, pitchCorrection: -25 });
         const plain = createWav([riffChunk("data", new Uint8Array(100))]);
         expect(readWavRootKey(plain)).toBeUndefined();
     });
-});
 
-describe("readWavLoop", () => {
-    it("reads the first loop and the file's rate", () => {
-        expect(readWavLoop(createLoopedWav())).toEqual({
-            start: 10,
-            end: 20,
-            sampleRate: 22_050
-        });
-    });
-
-    it("reads the loop that spessasynth_core writes as cue points", () => {
-        const wav = audioToWav([new Float32Array(100)], 100, {
-            loop: { start: 0.2, end: 0.8 }
-        });
-        expect(readWavLoop(wav)).toEqual({
-            start: 20,
-            end: 80,
-            sampleRate: 100
-        });
-    });
-
-    it("finds nothing in a file without a loop or another format", () => {
-        const plain = audioToWav([new Float32Array(4)], 44_100);
-        expect(readWavLoop(plain)).toBeUndefined();
-        expect(readWavLoop(new ArrayBuffer(4))).toBeUndefined();
+    it("finds the smpl chunk after an odd sized chunk that was not padded", () => {
+        const wav = createWav([
+            riffChunk("data", new Uint8Array(33), false),
+            riffChunk("smpl", smplBody())
+        ]);
+        expect(readWavRootKey(wav)?.key).toBe(64);
     });
 });
 
@@ -240,6 +182,71 @@ function createStubContext() {
         }
     };
 }
+
+/**
+ * A decoder that fails, for the files core reads itself.
+ */
+const NO_BROWSER = {
+    decodeAudioData: () => Promise.reject(new Error("The browser is not used"))
+};
+
+describe("decodeImportedAudio", () => {
+    it("reads a WAV file with core, at its own rate and with its loop", async () => {
+        const decoded = await decodeImportedAudio(
+            NO_BROWSER,
+            createLoopedWav(),
+            PLAIN_IMPORT
+        );
+        expect(decoded).toMatchObject({
+            sampleRate: 22_050,
+            format: "s16le",
+            loop: { loopStart: 10, loopEnd: 20 },
+            channelCount: 1
+        });
+        expect(decoded.channels[0]).toHaveLength(32);
+    });
+
+    it("keeps both channels and the format of a stereo file, and the loop core writes as cue points", async () => {
+        const wav = AudioFiles.writeWAV(
+            [new Float32Array(100), new Float32Array(100)],
+            100,
+            { format: "s24le", loopStart: 20, loopEnd: 80 }
+        );
+        const decoded = await decodeImportedAudio(
+            NO_BROWSER,
+            wav,
+            PLAIN_IMPORT
+        );
+        expect(decoded).toMatchObject({
+            sampleRate: 100,
+            format: "s24le",
+            loop: { loopStart: 20, loopEnd: 80 },
+            channelCount: 2
+        });
+        expect(decoded.channels).toHaveLength(2);
+    });
+
+    it("lets the browser decode the files core cannot read, as new audio without a loop", async () => {
+        // µ-law, which core does not read, and a file that is not a WAV file
+        const files = [
+            createRawWav(7, 8).buffer,
+            new TextEncoder().encode("mono").buffer
+        ];
+        for (const file of files) {
+            const decoded = await decodeImportedAudio(
+                createStubContext(),
+                file,
+                PLAIN_IMPORT
+            );
+            expect(decoded).toMatchObject({
+                sampleRate: 44_100,
+                format: "audio",
+                loop: { loopStart: 0, loopEnd: 64 },
+                channelCount: 1
+            });
+        }
+    });
+});
 
 describe("createSamplesImportActions", () => {
     it("imports every file it can decode, with root keys from the names", async () => {

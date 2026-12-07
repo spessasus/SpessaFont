@@ -1,14 +1,20 @@
-import type { BasicSample, SampleStoredData } from "spessasynth_core";
+import type { BasicSample } from "spessasynth_core";
 import type { HistoryAction } from "../core_backend/history.ts";
 import type { BankDocument } from "../core_backend/bank_document.ts";
 import type { ChangeSet } from "../core_backend/change_set.ts";
 import type { SampleDataSource } from "../core_backend/sample_data_source.ts";
+import {
+    encodeSampleData,
+    type SampleData,
+    type SampleFormat,
+    setSampleData
+} from "../core_backend/sample_data.ts";
 
-interface SampleAudio {
+export interface SampleAudio {
     /**
-     * As the sample stores it, so undo restores a compressed stream without re-encoding.
+     * As the sample stores it, so undo restores a compressed stream without encoding it again.
      */
-    stored: SampleStoredData;
+    data: SampleData;
     sampleRate: number;
     loopStart: number;
     loopEnd: number;
@@ -22,6 +28,10 @@ export interface NewSampleAudio {
      */
     loopStart?: number;
     loopEnd?: number;
+    /**
+     * How to store the audio, by default as the sample stores it now (see `encodeSampleData`).
+     */
+    format?: SampleFormat;
 }
 
 /**
@@ -37,8 +47,14 @@ export class ReplaceSampleAudioAction implements HistoryAction {
         sample: BasicSample,
         audio: NewSampleAudio
     ) {
-        const before = await source.readStoredData(sample);
-        return new ReplaceSampleAudioAction(sample, before, audio);
+        const format = audio.format ?? source.getSampleFormat(sample);
+        const before = await source.readSampleData(sample);
+        return new ReplaceSampleAudioAction(sample, before, {
+            data: encodeSampleData(audio.data, format, audio.sampleRate),
+            sampleRate: audio.sampleRate,
+            loopStart: audio.loopStart ?? 0,
+            loopEnd: audio.loopEnd ?? audio.data.length
+        });
     }
 
     private readonly sample: BasicSample;
@@ -47,29 +63,30 @@ export class ReplaceSampleAudioAction implements HistoryAction {
 
     public readonly label = "changeAudio";
 
+    /**
+     * @param sample the sample
+     * @param before its data now, for the undo
+     * @param after the new audio as the sample will store it
+     */
     public constructor(
         sample: BasicSample,
-        before: SampleStoredData,
-        audio: NewSampleAudio
+        before: SampleData,
+        after: SampleAudio
     ) {
         this.sample = sample;
         this.before = {
-            stored: before,
+            data: before,
             sampleRate: sample.sampleRate,
             loopStart: sample.loopStart,
             loopEnd: sample.loopEnd
         };
-        this.after = {
-            stored: { form: "float32", data: audio.data },
-            sampleRate: audio.sampleRate,
-            loopStart: audio.loopStart ?? 0,
-            loopEnd: audio.loopEnd ?? audio.data.length
-        };
+        this.after = after;
     }
 
     private apply(changes: ChangeSet, audio: SampleAudio) {
-        this.sample.setStoredData(audio.stored);
+        // The rate first, as new audio keeps the sample's rate
         this.sample.sampleRate = audio.sampleRate;
+        setSampleData(this.sample, audio.data);
         this.sample.loopStart = audio.loopStart;
         this.sample.loopEnd = audio.loopEnd;
         changes.touchSampleAudio(this.sample);

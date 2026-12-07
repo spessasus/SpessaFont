@@ -65,13 +65,13 @@ export const localePolish = {
         parsingSoundBank: "Przetwarzanie banku dźwięków…",
         errorLoadingSoundBank: "Błąd ładowania banku dźwięków!",
         undecodableSamples_one:
-            "Nie udało się zdekodować {{count}} próbki, więc gra ciszę. Zapis w formacie SF2 lub DLS zamieni ją w tę ciszę.",
+            "Nie udało się zdekodować {{count}} próbki, więc gra ciszę. Zapis w formacie SF2 zamieni ją w tę ciszę, a w formacie DLS także, jeśli nie może on przechować tych danych.",
         undecodableSamples_few:
-            "Nie udało się zdekodować {{count}} próbek, więc grają ciszę. Zapis w formacie SF2 lub DLS zamieni je w tę ciszę.",
+            "Nie udało się zdekodować {{count}} próbek, więc grają ciszę. Zapis w formacie SF2 zamieni je w tę ciszę, a w formacie DLS także, jeśli nie może on przechować tych danych.",
         undecodableSamples_many:
-            "Nie udało się zdekodować {{count}} próbek, więc grają ciszę. Zapis w formacie SF2 lub DLS zamieni je w tę ciszę.",
+            "Nie udało się zdekodować {{count}} próbek, więc grają ciszę. Zapis w formacie SF2 zamieni je w tę ciszę, a w formacie DLS także, jeśli nie może on przechować tych danych.",
         undecodableSamples_other:
-            "Nie udało się zdekodować {{count}} próbki, więc grają ciszę. Zapis w formacie SF2 lub DLS zamieni je w tę ciszę.",
+            "Nie udało się zdekodować {{count}} próbki, więc grają ciszę. Zapis w formacie SF2 zamieni je w tę ciszę, a w formacie DLS także, jeśli nie może on przechować tych danych.",
         chromeError:
             "Plik zbyt duży, aby być otwarty w przeglądarkach opartych na Chromium.",
         electronError:

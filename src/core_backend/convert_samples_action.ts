@@ -3,7 +3,7 @@ import type { HistoryAction } from "./history.ts";
 import type { BankDocument } from "./bank_document.ts";
 import type { ChangeSet } from "./change_set.ts";
 import type { SampleState } from "../synth_host/protocol.ts";
-import { setSampleFormWithoutData } from "./sample_form.ts";
+import { setLengthWithoutData } from "./sample_data.ts";
 
 export interface SampleConversion {
     readonly sample: BasicSample;
@@ -52,11 +52,10 @@ export class ConvertSamplesAction implements HistoryAction {
             sample.sampleRate = state.sampleRate;
             sample.loopStart = state.loopStart;
             sample.loopEnd = state.loopEnd;
-            setSampleFormWithoutData(sample, state.form, state.length);
+            setLengthWithoutData(sample, state.length);
             changes.touchSampleAudio(sample, {
                 snapshot,
-                form: state.form,
-                length: state.length
+                format: state.format
             });
         }
         document.bank.soundBankInfo.version = { ...version };

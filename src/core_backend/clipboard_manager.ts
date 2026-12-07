@@ -13,11 +13,11 @@ import { CreateInstrumentAction } from "../menu_list/create_actions/create_instr
 import { CreatePresetAction } from "../menu_list/create_actions/create_preset_action.ts";
 import { AddCustomCurvesAction } from "./add_custom_curves_action.ts";
 import type { BankDocument } from "./bank_document.ts";
-import type { BankSession } from "./bank_session.ts";
+import type { BankSession, SampleDataCopy } from "./bank_session.ts";
 import { findFreePatch, getTakenPatches } from "./free_patch.ts";
 import { isTwinQuestionNeeded } from "./resonance_compensation.ts";
 import { hasCopiedSFeData } from "./sfe_data.ts";
-import type { SampleCopyRef } from "../synth_host/protocol.ts";
+import type { SampleFormat } from "./sample_data.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import type { CellCopy } from "../generator_table/cell/cell_clipboard.ts";
 
@@ -243,6 +243,10 @@ export class ClipboardManager {
      */
     private sampleOrigins = new Map<BasicSample, number>();
     /**
+     * How the data the host kept of each copied sample is stored.
+     */
+    private sampleFormats = new Map<BasicSample, SampleFormat>();
+    /**
      * The id of the instrument each copied instrument was copied from.
      */
     private instrumentOrigins = new Map<BasicInstrument, number>();
@@ -304,6 +308,12 @@ export class ClipboardManager {
         ]);
         const copies = getCopies(cloner, cloner.created, pairs);
         this.sampleOrigins = getOriginIds(copies.samples);
+        this.sampleFormats = new Map(
+            Array.from(copies.samples, ([copy, original]) => [
+                copy,
+                source.getSampleFormat(original)
+            ])
+        );
         this.instrumentOrigins = getOriginIds(copies.instruments);
         source.copyToClipboard(copies.samples.values());
         this.sourceId = source.id;
@@ -314,12 +324,13 @@ export class ClipboardManager {
     /**
      * Where a pasted sample's data comes from: what the host kept of the sample it copies.
      */
-    private fromClipboard(original: BasicSample): SampleCopyRef {
+    private fromClipboard(original: BasicSample): SampleDataCopy {
         const id = this.sampleOrigins.get(original);
-        if (id === undefined) {
+        const format = this.sampleFormats.get(original);
+        if (id === undefined || format === undefined) {
             throw new Error(`The clipboard has no data for ${original.name}.`);
         }
-        return { from: "clipboard", id };
+        return { ref: { from: "clipboard", id }, format };
     }
 
     /**
@@ -366,7 +377,7 @@ export class ClipboardManager {
         elements: ClonedElements,
         reuseChildren: "identity" | "none",
         sharing: ChildSharing | undefined,
-        getDataSource: (original: BasicSample) => SampleCopyRef
+        getDataSource: (original: BasicSample) => SampleDataCopy
     ) {
         const { document } = target;
         const cloner = new SoundBankCloner(document.bank, {
@@ -395,7 +406,7 @@ export class ClipboardManager {
         const created = sharing
             ? shareChildren(cloner.created, pairs, sharing)
             : cloner.created;
-        const dataSources = new Map<BasicSample, SampleCopyRef>();
+        const dataSources = new Map<BasicSample, SampleDataCopy>();
         for (const [copy, original] of getCopies(cloner, created, pairs)
             .samples) {
             dataSources.set(copy, getDataSource(original));
@@ -607,9 +618,12 @@ export class ClipboardManager {
             source === target ? "identity" : "none",
             undefined,
             (original) => ({
-                from: "session",
-                sessionId: source.id,
-                id: getObjectId(original)
+                ref: {
+                    from: "session",
+                    sessionId: source.id,
+                    id: getObjectId(original)
+                },
+                format: source.getSampleFormat(original)
             })
         );
     }

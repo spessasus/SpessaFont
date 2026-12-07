@@ -14,6 +14,11 @@ import type { ChangeSet, ElementList, RestoredAudio } from "./change_set.ts";
 import type { HistoryLabel } from "./history_label.ts";
 import type { BankEntity } from "./bank_view.ts";
 import type { BankFormat } from "./bank_format.ts";
+import {
+    getSampleData,
+    getSampleFormat,
+    type SampleFormat
+} from "./sample_data.ts";
 
 export interface HistoryState {
     readonly canUndo: boolean;
@@ -101,9 +106,13 @@ export class BankStore {
      * Samples whose last audio change came back from the host.
      */
     private readonly restoredAudio = new WeakMap<BasicSample, RestoredAudio>();
+    /**
+     * The format of each sample's data in the host.
+     */
+    private readonly sampleFormats: WeakMap<BasicSample, SampleFormat>;
     private readonly getAudioRevision = (sample: BasicSample) => ({
         revision: this.audioRevisions.get(sample) ?? 0,
-        restored: this.restoredAudio.get(sample)
+        format: this.getFormat(sample)
     });
     private snapshot: BankSnapshot;
 
@@ -116,8 +125,16 @@ export class BankStore {
 
     public readonly getSnapshot = () => this.snapshot;
 
-    public constructor(document: BankDocument) {
+    /**
+     * @param document the bank
+     * @param sampleFormats the format of each sample's data, read when the file was loaded
+     */
+    public constructor(
+        document: BankDocument,
+        sampleFormats: ReadonlyMap<BasicSample, SampleFormat>
+    ) {
         this.document = document;
+        this.sampleFormats = new WeakMap(sampleFormats);
         const bank = document.bank;
         const presets = [...bank.presets];
         const instruments = [...bank.instruments];
@@ -143,6 +160,29 @@ export class BankStore {
             },
             views: updateBankViews(bank, this.getAudioRevision)
         };
+    }
+
+    /**
+     * A sample holds data only between the action that gave it new data and the mirror taking
+     * it, which is when its format changes.
+     */
+    private getFormat(sample: BasicSample) {
+        const data = getSampleData(sample);
+        if (data) {
+            const format = getSampleFormat(data);
+            this.sampleFormats.set(sample, format);
+            return format;
+        }
+        // A new sample without data saves as an empty 16-bit one
+        return this.sampleFormats.get(sample) ?? "s16le";
+    }
+
+    /**
+     * Tells the format of a pasted or duplicated sample before it is added, as its data comes
+     * from another sample in the host.
+     */
+    public setCopiedSampleFormat(sample: BasicSample, format: SampleFormat) {
+        this.sampleFormats.set(sample, format);
     }
 
     /**
@@ -173,6 +213,7 @@ export class BankStore {
             const restored = changes.restoredAudio.get(sample);
             if (restored) {
                 this.restoredAudio.set(sample, restored);
+                this.sampleFormats.set(sample, restored.format);
             } else {
                 this.restoredAudio.delete(sample);
             }

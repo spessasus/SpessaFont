@@ -9,6 +9,7 @@ import { useBankEditor } from "../bank_editor/bank_editor_context.ts";
 import { useBankSnapshot } from "../hooks/use_bank_snapshot.ts";
 import { InfoIcon } from "../utils/icons/file_icons.tsx";
 import type { InfoPanel } from "./info_panel.ts";
+import { isCompressedFormat } from "../core_backend/sample_data.ts";
 
 /**
  * Counts the generators and modulators of all zones, including the global ones.
@@ -78,7 +79,7 @@ export function BankInfoStats({
     const presetData = countZoneData(views.presets.values());
     let compressed = 0;
     for (const sample of views.samples.values()) {
-        if (sample.isCompressed) {
+        if (isCompressedFormat(sample.format)) {
             compressed++;
         }
     }

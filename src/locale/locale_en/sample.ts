@@ -56,7 +56,9 @@ export const SampleLocale = {
         reset: "Reset",
         apply: "Apply",
         clipping:
-            "The result is louder than full scale and will clip when saved. Normalize it or lower the gain."
+            "The result is louder than full scale and will clip when saved. Normalize it or lower the gain.",
+        clipped:
+            "The result was louder than full scale, so its peaks were cut off. Undo and lower the gain to keep them."
     },
 
     importedSamples_one: "Imported {{count}} file as a sample.",

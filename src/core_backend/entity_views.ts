@@ -14,12 +14,12 @@ import {
     type ModulatorSource,
     type ModulatorSourceIndex,
     type ModulatorTransformType,
-    type SampleStoredData,
     type SampleType
 } from "spessasynth_core";
 import { getObjectId, shareObjectId } from "../utils/object_id.ts";
 import type { BankEntity } from "./bank_view.ts";
 import type { ElementList } from "./change_set.ts";
+import type { SampleFormat } from "./sample_data.ts";
 import { isRecord } from "../utils/is_record.ts";
 
 /*
@@ -135,7 +135,10 @@ export interface SampleView {
      * In sample frames, known without decoding.
      */
     readonly length: number;
-    readonly isCompressed: boolean;
+    /**
+     * How the host stores the sample's data, which the editor's sample does not hold.
+     */
+    readonly format: SampleFormat;
     /**
      * The instruments that use the sample, one entry per zone.
      */
@@ -175,18 +178,12 @@ export interface ViewChanges {
 }
 
 /**
- * Looks up the audio revision of a sample, which only the store knows.
- */
-/**
- * A sample's audio revision and, when its last audio change came back from the host, that
- * audio's form and length (the editor's sample has no data to tell them). Only the store
- * knows these.
+ * A sample's audio revision and the format of its data, which the editor's sample does not
+ * hold. Only the store knows these.
  */
 export interface SampleAudioState {
     readonly revision: number;
-    readonly restored:
-        | { readonly form: SampleStoredData["form"]; readonly length: number }
-        | undefined;
+    readonly format: SampleFormat;
 }
 
 export type AudioRevisionLookup = (sample: BasicSample) => SampleAudioState;
@@ -304,10 +301,8 @@ export function buildSampleView(
         linkedSampleId: sample.linkedSample
             ? getObjectId(sample.linkedSample)
             : undefined,
-        length: audio.restored?.length ?? sample.sampleLength,
-        isCompressed: audio.restored
-            ? audio.restored.form === "vorbis"
-            : sample.isCompressed,
+        length: sample.sampleLength,
+        format: audio.format,
         usedBy: sample.linkedTo.map((i) => getObjectId(i)),
         audioRevision: audio.revision
     };

@@ -80,7 +80,6 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
             ];
         }
 
-        case "nonLatin1Info":
         case "nonLatin1Curve":
         case "sfeDefaultModulators":
         case "unusedCurves": {
@@ -196,10 +195,6 @@ export function BankCheck({ issues }: BankCheckProps) {
 
             case "nonLatin1Name": {
                 return t("bankInfo.check.nonLatin1Name");
-            }
-
-            case "nonLatin1Info": {
-                return t("bankInfo.check.nonLatin1Info");
             }
 
             case "nonLatin1Curve": {

@@ -56,7 +56,9 @@ export const SampleLocale = {
         reset: "Resetuj",
         apply: "Zastosuj",
         clipping:
-            "Wynik przekracza pełną skalę i zostanie przycięty przy zapisie. Znormalizuj go lub zmniejsz wzmocnienie."
+            "Wynik przekracza pełną skalę i zostanie przycięty przy zapisie. Znormalizuj go lub zmniejsz wzmocnienie.",
+        clipped:
+            "Wynik przekroczył pełną skalę, więc jego szczyty zostały ucięte. Cofnij i zmniejsz wzmocnienie, aby je zachować."
     },
 
     importedSamples_one: "Zaimportowano {{count}} plik jako próbkę.",

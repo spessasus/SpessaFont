@@ -59,8 +59,6 @@ export const BankInfoLocale = {
         cutName:
             "Dłuższa niż {{length}} znaków, zapis SF2, SF3 i SFe ją skraca (DLS zachowuje całą nazwę):",
         nonLatin1Name: "Ma znaki, których zapisane pliki nie zachowają:",
-        nonLatin1Info:
-            "Informacje o banku mają znaki, których zapisane pliki nie zachowają.",
         nonLatin1Curve:
             "Krzywa {{name}} ma znaki, których zapisane pliki nie zachowają.",
         unusedCurves:

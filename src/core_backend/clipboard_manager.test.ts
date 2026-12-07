@@ -319,10 +319,10 @@ describe("ClipboardManager", () => {
         if (!pasted) throw new Error("The sample was not pasted.");
         const sourceData = getMirror(source)
             .getSample(getObjectId(original))
-            ?.getStoredData().data;
+            ?.getAudioData();
         const pastedData = getMirror(target)
             .getSample(getObjectId(pasted))
-            ?.getStoredData().data;
+            ?.getAudioData();
         expect(pastedData).toBeDefined();
         expect(pastedData).toBe(sourceData);
     });

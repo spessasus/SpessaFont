@@ -177,11 +177,11 @@ describe("SynthHost with the history", () => {
 });
 
 describe("SynthHost sample data", () => {
-    it("answers a stored data read with that sample's bytes only", async () => {
+    it("answers a sample data read with that sample's bytes only", async () => {
         const session = createTestSession();
         const [sample] = session.document.samples;
 
-        const stored = await session.readStoredData(sample);
+        const stored = await session.readSampleData(sample);
 
         // The mirror's samples are views into the whole file
         expect(stored.data.byteLength).toBeGreaterThan(0);
@@ -244,10 +244,11 @@ describe("SynthHost errors", () => {
         testHost.client.hostErrors.subscribe((message) => {
             errors.push(message);
         });
-        const { bank } = loadNewBank();
+        const { bank, sampleFormats } = loadNewBank();
 
         const session = new BankSession(testHost.client, {
             bank,
+            sampleFormats,
             file: new ArrayBuffer(16),
             has24BitSamples: false
         });

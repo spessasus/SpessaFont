@@ -64,9 +64,9 @@ export const localeEnglish = {
         parsingSoundBank: "Parsing sound bank…",
         errorLoadingSoundBank: "Error loading sound bank!",
         undecodableSamples_one:
-            "{{count}} sample could not be decoded, so it plays as silence. Saving as SF2 or DLS turns it into that silence.",
+            "{{count}} sample could not be decoded, so it plays as silence. Saving as SF2 turns it into that silence, and so does DLS if it cannot hold the data.",
         undecodableSamples_other:
-            "{{count}} samples could not be decoded, so they play as silence. Saving as SF2 or DLS turns them into that silence.",
+            "{{count}} samples could not be decoded, so they play as silence. Saving as SF2 turns them into that silence, and so does DLS if it cannot hold the data.",
         chromeError: "File too large to be opened on Chromium-based browsers.",
         electronError:
             "This file can only be opened in SpessaFont Web on Firefox.",

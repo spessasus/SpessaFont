@@ -20,8 +20,8 @@ import { STRAIGHT_LINE } from "../../curve_editor/curve_points.ts";
 
 function check(session: ReturnType<typeof createTestSession>) {
     publishSetUp(session);
-    const { views, info, format } = session.store.getSnapshot();
-    return checkBank(views, info, format);
+    const { views, format } = session.store.getSnapshot();
+    return checkBank(views, format);
 }
 
 function modWheelSource() {
@@ -139,7 +139,7 @@ describe("checkBank", () => {
         expect(kindsOf(session)).not.toContain("duplicateZone");
     });
 
-    it("finds what a save warns about: lost bank numbers, SFe data, info text, linked modulators", () => {
+    it("finds what a save warns about: lost bank numbers, SFe data, linked modulators", () => {
         const session = createTestSession();
         const [preset] = session.document.presets;
         preset.bankMSB = 1;
@@ -161,14 +161,11 @@ describe("checkBank", () => {
                 0
             )
         ]);
-        session.document.bank.soundBankInfo.comment = "Żółw";
-
         expect(kindsOf(session)).toEqual(
             expect.arrayContaining([
                 "bankNumberLost",
                 "sfeOnlyData",
-                "linkedModulator",
-                "nonLatin1Info"
+                "linkedModulator"
             ])
         );
     });

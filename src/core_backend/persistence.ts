@@ -58,9 +58,10 @@ export function resolveWriteFormat(
 }
 
 /**
- * The file extension a save in this format gets. SF2 and SF3 share a writer, and the result is
- * SF3 when any sample is compressed: after an explicit SF3 save, or on "auto" with compressed
- * samples (a loaded SF3, or samples pasted from one).
+ * The format of the file a save writes, which its extension says. An explicit SF2 or SF3 save
+ * writes its own (the host decodes or compresses the samples first). On "auto" the samples
+ * decide: SF3 when any is compressed (a loaded SF3, samples pasted from one, or an earlier SF3
+ * save), and SF2 otherwise.
  */
 export function getSaveExtension(
     hasCompressedSamples: boolean,

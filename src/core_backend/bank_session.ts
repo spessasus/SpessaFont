@@ -1,14 +1,9 @@
 import type { BasicSample, ProgressFunction } from "spessasynth_core";
 import { getObjectId } from "../utils/object_id.ts";
 import { SOFTWARE_NAME } from "../utils/software_name.ts";
-import { logError } from "../utils/core_utils.ts";
 import type { MirrorTarget } from "../synth_host/bank_mirror.ts";
 import { BankDocument } from "./bank_document.ts";
-import {
-    getUndecodableSamples,
-    type LoadedBank,
-    loadNewBank
-} from "./load_sound_bank.ts";
+import { type LoadedBank, loadNewBank } from "./load_sound_bank.ts";
 import { MirrorSync } from "./mirror_sync.ts";
 import type { SampleDataSource } from "./sample_data_source.ts";
 import type { SynthClient } from "./synth_client.ts";
@@ -33,10 +28,22 @@ import {
     ConvertSamplesAction,
     type SampleConversion
 } from "./convert_samples_action.ts";
-import { setSampleFormWithoutData } from "./sample_form.ts";
 import { SetBankFormatAction } from "./set_bank_format_action.ts";
+import {
+    isCompressedFormat,
+    isOver16BitFormat,
+    type SampleFormat
+} from "./sample_data.ts";
 
 let nextSessionId = 1;
+
+/**
+ * Where a pasted or duplicated sample's data comes from, and how that data is stored.
+ */
+export interface SampleDataCopy {
+    readonly ref: SampleCopyRef;
+    readonly format: SampleFormat;
+}
 
 /**
  * One open sound bank: the document, its store and history, its mirror in the synthesizer host,
@@ -64,8 +71,7 @@ export class BankSession implements SampleDataSource {
      */
     public readonly opened: Promise<undefined>;
     /**
-     * Compressed samples whose data core cannot read (FLAC, broken streams), which play as
-     * silence or in part.
+     * Samples whose data core cannot play (FLAC, a stereo WAV file), which play as silence.
      */
     public readonly undecodableSampleCount: number;
 
@@ -77,11 +83,12 @@ export class BankSession implements SampleDataSource {
         client: SynthClient,
         loaded: LoadedBank = loadNewBank()
     ) {
-        const { bank, file } = loaded;
+        const { bank, file, sampleFormats } = loaded;
         this.client = client;
         this.hasUnsaved24BitData = loaded.has24BitSamples;
-        const undecodable = getUndecodableSamples(bank);
-        this.undecodableSampleCount = undecodable.length;
+        this.undecodableSampleCount = Array.from(sampleFormats.values()).filter(
+            (format) => format === "other"
+        ).length;
         // The mirror pairs the elements by index, so it is opened before the document sorts them
         let size = 0;
         for (const element of [...bank.presets, ...bank.instruments]) {
@@ -102,7 +109,7 @@ export class BankSession implements SampleDataSource {
         );
         try {
             this.document = new BankDocument(bank);
-            this.store = new BankStore(this.document);
+            this.store = new BankStore(this.document, sampleFormats);
             this.mirrorSync = new MirrorSync(
                 client,
                 this.id,
@@ -119,40 +126,6 @@ export class BankSession implements SampleDataSource {
             this.mirrorSync.update();
         });
         this.history = new HistoryManager(this.document, this.store);
-        if (undecodable.length > 0) {
-            void this.readUndecodableLengths(undecodable);
-        }
-    }
-
-    /**
-     * Core reads a compressed sample's length from its Ogg pages, which FLAC data and broken
-     * streams do not have, so the editor's bank says 0. The mirror decodes them (to silence when
-     * it cannot), and its length is what plays and what a save writes.
-     */
-    private async readUndecodableLengths(samples: BasicSample[]) {
-        try {
-            const lengths = await this.client.readSampleLengths(
-                this.id,
-                samples.map((s) => getObjectId(s))
-            );
-            if (this.closeController.signal.aborted) {
-                return;
-            }
-            const changes = new ChangeSet();
-            for (const [i, sample] of samples.entries()) {
-                // An edit may have given it new audio meanwhile
-                if (!sample.isCompressed || sample.sampleLength !== 0) {
-                    continue;
-                }
-                setSampleFormWithoutData(sample, "vorbis", lengths[i]);
-                changes.touch(sample);
-            }
-            if (changes.entities.size > 0) {
-                this.store.commit(changes, this.history.state);
-            }
-        } catch (error) {
-            logError("Failed to read the lengths of the samples.", error);
-        }
     }
 
     /**
@@ -246,7 +219,7 @@ export class BankSession implements SampleDataSource {
         const start = this.store.getSnapshot();
         const result = await this.client.write(
             this.id,
-            { format: target, convert, software: SOFTWARE_NAME },
+            { format: extension, convert, software: SOFTWARE_NAME },
             progressFunction
         );
         // A closed bank records and writes nothing
@@ -255,12 +228,6 @@ export class BankSession implements SampleDataSource {
             throw new SaveError(
                 result.error ?? "The bank was not written.",
                 result.failure
-            );
-        }
-        // The last guard against SF3 data in a .sf2 file
-        if (extension === "sf2" && result.hasCompressedSamples) {
-            throw new Error(
-                "The bank has compressed samples, which a .sf2 file cannot hold."
             );
         }
         let commits = result.conversion
@@ -305,8 +272,9 @@ export class BankSession implements SampleDataSource {
      * Gives pasted or duplicated samples (not added yet) the data of their source samples.
      * @param copies each new sample and where its data comes from
      */
-    public copySampleData(copies: ReadonlyMap<BasicSample, SampleCopyRef>) {
-        for (const [copy, ref] of copies) {
+    public copySampleData(copies: ReadonlyMap<BasicSample, SampleDataCopy>) {
+        for (const [copy, { ref, format }] of copies) {
+            this.store.setCopiedSampleFormat(copy, format);
             this.mirrorSync.copyDataOnAdd(copy, ref);
         }
     }
@@ -339,29 +307,43 @@ export class BankSession implements SampleDataSource {
         return this.client.readAudio(this.id, getObjectId(sample));
     }
 
-    public readStoredData(sample: BasicSample) {
-        return this.client.readStoredData(this.id, getObjectId(sample));
+    public readSampleData(sample: BasicSample) {
+        return this.client.readSampleData(this.id, getObjectId(sample));
     }
 
     /**
-     * The sample's length in frames. The view knows it after audio the host kept came back,
-     * which the editor's sample cannot tell.
+     * The sample's length in frames, which the editor's sample keeps without its data.
      */
     public getSampleLength(sample: BasicSample) {
+        return sample.sampleLength;
+    }
+
+    /**
+     * How the sample stores its data. The views know it, the editor's samples have no data.
+     */
+    public getSampleFormat(sample: BasicSample) {
         return (
             this.store.getSnapshot().views.samples.get(getObjectId(sample))
-                ?.length ?? sample.sampleLength
+                ?.format ?? "s16le"
         );
     }
 
     /**
-     * Whether any sample is compressed. The views know the stored form, the editor's samples
-     * have no data.
+     * Whether any sample is compressed.
      */
     public hasCompressedSamples() {
-        const views = this.store.getSnapshot().views.samples;
-        return this.document.samples.some(
-            (s) => views.get(getObjectId(s))?.isCompressed
+        return this.document.samples.some((s) =>
+            isCompressedFormat(this.getSampleFormat(s))
+        );
+    }
+
+    /**
+     * Whether any sample holds more than 16 bits (24 or 32-bit integers, 32 or 64-bit floats),
+     * which SF2 and DLS files store as 16-bit.
+     */
+    public hasOver16BitSamples() {
+        return this.document.samples.some((s) =>
+            isOver16BitFormat(this.getSampleFormat(s))
         );
     }
 

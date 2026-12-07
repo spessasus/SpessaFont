@@ -7,6 +7,11 @@ import {
     applyEqualizer,
     type EqualizerSettings
 } from "./equalizer/equalizer.ts";
+import {
+    getWavExportFormat,
+    isClippedFormat,
+    type SampleFormat
+} from "../core_backend/sample_data.ts";
 
 /**
  * The loudest absolute value of the audio.
@@ -116,14 +121,16 @@ export async function createNormalizeActions(
 
 /**
  * Runs the samples (and their stereo halves) through the equalizer.
- * `isClipping` tells that the result goes past full scale and will clip when saved.
+ * `clipping` tells where the result goes past full scale: "now" when a sample of whole numbers
+ * (8, 16 or 24-bit) does, as storing the edit cuts its peaks off, "onSave" when only float
+ * samples do, which keep the peaks until an SF2, SF3 or DLS save.
  */
 export async function createEqualizerActions(
     source: SampleDataSource,
     samples: Iterable<BasicSample>,
     settings: EqualizerSettings
 ) {
-    let isClipping = false;
+    let clipping: "now" | "onSave" | undefined;
     const actions = new Array<ReplaceSampleAudioAction>();
     for (const sample of getStereoGroups(samples).flat()) {
         const data = applyEqualizer(
@@ -131,10 +138,14 @@ export async function createEqualizerActions(
             sample.sampleRate,
             settings
         );
-        isClipping ||= getPeak(data) > 1;
+        if (getPeak(data) > 1) {
+            clipping = isClippedFormat(source.getSampleFormat(sample))
+                ? "now"
+                : (clipping ?? "onSave");
+        }
         actions.push(await replaceData(source, sample, data));
     }
-    return { actions, isClipping };
+    return { actions, clipping };
 }
 
 /**
@@ -189,6 +200,7 @@ export async function createAutoLoopActions(
  * The channels a WAV export writes: left and right for a stereo pair with the same sample rate,
  * otherwise just the sample. `isLoopOnly` cuts both channels to this sample's loop.
  * A shorter channel is padded with silence, as a WAV file needs channels of one length.
+ * `format` is the WAV format that keeps what the samples hold.
  */
 export async function getExportChannels(
     source: SampleDataSource,
@@ -200,12 +212,17 @@ export async function getExportChannels(
     const own = cut(await source.readAudio(sample));
     const linked = sample.linkedSample;
     const isLeft = sample.sampleType === SampleTypes.leftSample;
+    const ownFormat = source.getSampleFormat(sample);
     if (
         linked?.sampleRate !== sample.sampleRate ||
         !(isLeft || sample.sampleType === SampleTypes.rightSample)
     ) {
-        return [own];
+        return { channels: [own], format: getWavExportFormat([ownFormat]) };
     }
+    const format = getWavExportFormat([
+        ownFormat,
+        source.getSampleFormat(linked)
+    ]);
     const other = cut(await source.readAudio(linked));
     const length = Math.max(own.length, other.length);
     const pad = (data: Float32Array) => {
@@ -216,13 +233,17 @@ export async function getExportChannels(
         padded.set(data);
         return padded;
     };
-    return isLeft ? [pad(own), pad(other)] : [pad(other), pad(own)];
+    return {
+        channels: isLeft ? [pad(own), pad(other)] : [pad(other), pad(own)],
+        format
+    };
 }
 
 /**
  * The actions that replace a sample's audio with decoded channels.
  * Two channels go to a stereo pair (left and right), or are mixed to mono for a mono sample.
  * Returns undefined for more than two channels.
+ * @param format how to store the new audio, like an imported file
  * @param loop the new loop points, by default the whole new audio
  */
 export async function createReplaceAudioActions(
@@ -230,12 +251,14 @@ export async function createReplaceAudioActions(
     sample: BasicSample,
     channels: readonly Float32Array[],
     sampleRate: number,
+    format: SampleFormat,
     loop?: LoopPoints
 ) {
     const replace = (target: BasicSample, data: Float32Array) =>
         ReplaceSampleAudioAction.create(source, target, {
             data,
             sampleRate,
+            format,
             ...loop
         });
     let replacements: [BasicSample, Float32Array][];

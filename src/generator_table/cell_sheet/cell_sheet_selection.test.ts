@@ -46,7 +46,7 @@ function createColumns(setUp?: (instrument: BasicInstrument) => void) {
         views: new Map(
             samples.map((s) => [
                 getObjectId(s),
-                buildSampleView(s, { revision: 0, restored: undefined })
+                buildSampleView(s, { revision: 0, format: "s16le" })
             ])
         )
     };

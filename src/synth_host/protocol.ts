@@ -1,10 +1,10 @@
 import type {
     InterpolationType,
-    SampleStoredData,
     SF2VersionTag,
     SoundBankInfoData,
     SynthesizerEventCallback
 } from "spessasynth_core";
+import type { SampleData, SampleFormat } from "../core_backend/sample_data.ts";
 import type { ViewDiff } from "../core_backend/view_diff.ts";
 import type { EngineStatus } from "../core_backend/engine_status.ts";
 import type { KeyboardChannelValues } from "../core_backend/keyboard_channel_store.ts";
@@ -48,7 +48,7 @@ export type SampleCopyRef =
 export interface PatchMessage {
     readonly views: ViewDiff;
     readonly info: SoundBankInfoData | undefined;
-    readonly sampleData: ReadonlyMap<number, SampleStoredData>;
+    readonly sampleData: ReadonlyMap<number, SampleData>;
     readonly sampleCopies: ReadonlyMap<number, SampleCopyRef>;
     /**
      * Samples whose data comes back from a snapshot the host keeps (an undone conversion), by
@@ -58,6 +58,10 @@ export interface PatchMessage {
 }
 
 export interface WriteOptions {
+    /**
+     * The format of the file, which its extension says. SF2 decodes every sample and SF3 keeps
+     * compressed samples as they are.
+     */
     format: WriteFormat;
     /**
      * Converts the samples first: "pcm" decodes compressed samples (an explicit SF2 save),
@@ -71,7 +75,7 @@ export interface SampleState {
     readonly sampleRate: number;
     readonly loopStart: number;
     readonly loopEnd: number;
-    readonly form: SampleStoredData["form"];
+    readonly format: SampleFormat;
     readonly length: number;
 }
 
@@ -104,10 +108,6 @@ export interface WriteResult {
     readonly conversion: ConversionReport | undefined;
     readonly error: string | undefined;
     readonly failure: WriteFailure | undefined;
-    /**
-     * Whether the written bank has compressed samples, which a .sf2 file must not get.
-     */
-    readonly hasCompressedSamples: boolean;
 }
 
 /**
@@ -119,14 +119,13 @@ export interface HostRequestResults {
      */
     readAudio: Float32Array;
     /**
-     * A copy of the sample's own bytes.
+     * A copy of the sample's own data.
      */
-    readStoredData: SampleStoredData;
+    readSampleData: SampleData;
     /**
      * Answered once the mirror is loaded, or a failure when it could not be.
      */
     openBank: undefined;
-    readSampleLengths: number[];
     write: WriteResult;
     loadSong: undefined;
 }
@@ -142,7 +141,7 @@ export type HostRequest =
           id: number;
       }
     | {
-          type: "readStoredData";
+          type: "readSampleData";
           requestId: number;
           sessionId: number;
           id: number;
@@ -153,16 +152,6 @@ export type HostRequest =
           sessionId: number;
           file: ArrayBuffer;
           ids: MirrorIds;
-      }
-    | {
-          /**
-           * The lengths of the mirror's samples, which decodes the ones the editor's bank cannot
-           * tell the length of.
-           */
-          type: "readSampleLengths";
-          requestId: number;
-          sessionId: number;
-          ids: number[];
       }
     | {
           type: "write";
@@ -237,10 +226,10 @@ export interface HostHandoff {
     readonly attachedSession: number | undefined;
     readonly previewTarget:
         { sessionId: number; target: MirrorTarget | undefined } | undefined;
-    readonly clipboardData: ReadonlyMap<number, SampleStoredData>;
+    readonly clipboardData: ReadonlyMap<number, SampleData>;
     readonly snapshots: ReadonlyMap<
         number,
-        ReadonlyMap<number, ReadonlyMap<number, SampleStoredData>>
+        ReadonlyMap<number, ReadonlyMap<number, SampleData>>
     >;
     readonly nextSnapshot: number;
     readonly settings: HostSettings;
@@ -268,24 +257,24 @@ export interface HandoffEvent {
  */
 export function getHandoffTransfer(state: HostHandoff) {
     const buffers = new Set<ArrayBuffer>();
-    const add = (stored: SampleStoredData) => {
-        const { buffer } = stored.data;
+    const add = (sampleData: SampleData) => {
+        const { buffer } = sampleData.data;
         if (buffer instanceof ArrayBuffer) {
             buffers.add(buffer);
         }
     };
     for (const mirror of state.mirrors.values()) {
-        for (const stored of mirror.patch.sampleData.values()) {
-            add(stored);
+        for (const sampleData of mirror.patch.sampleData.values()) {
+            add(sampleData);
         }
     }
-    for (const stored of state.clipboardData.values()) {
-        add(stored);
+    for (const sampleData of state.clipboardData.values()) {
+        add(sampleData);
     }
     for (const session of state.snapshots.values()) {
         for (const snapshot of session.values()) {
-            for (const stored of snapshot.values()) {
-                add(stored);
+            for (const sampleData of snapshot.values()) {
+                add(sampleData);
             }
         }
     }

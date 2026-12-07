@@ -257,14 +257,20 @@ export function useListMenu() {
             return;
         }
         await runAudioTool(async () => {
-            const { actions, isClipping } = await createEqualizerActions(
+            const { actions, clipping } = await createEqualizerActions(
                 session,
                 samples,
                 { ...FLAT_EQUALIZER, gain }
             );
             apply(actions);
-            if (isClipping) {
-                toast.error(t("sampleLocale.equalizer.clipping"));
+            if (clipping) {
+                toast.error(
+                    t(
+                        clipping === "now"
+                            ? "sampleLocale.equalizer.clipped"
+                            : "sampleLocale.equalizer.clipping"
+                    )
+                );
             }
         });
     };

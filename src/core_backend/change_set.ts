@@ -1,17 +1,17 @@
-import type { BasicSample, SampleStoredData } from "spessasynth_core";
+import type { BasicSample } from "spessasynth_core";
 import type { BankEditView, BankEntity } from "./bank_view.ts";
+import type { SampleFormat } from "./sample_data.ts";
 
 export type ElementList = "presets" | "instruments" | "samples";
 
 /**
  * Audio the synthesizer host has kept (the data before or after a conversion), which a sample
- * gets back without the editor holding it. Core cannot set a data-less sample's form and length
- * (`setLengthWithoutData` is internal), so the views take them from here.
+ * gets back without the editor holding it. The editor's sample has no data to tell its format,
+ * so the views take it from here.
  */
 export interface RestoredAudio {
     readonly snapshot: number;
-    readonly form: SampleStoredData["form"];
-    readonly length: number;
+    readonly format: SampleFormat;
 }
 
 /**

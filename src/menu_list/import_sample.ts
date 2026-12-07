@@ -1,8 +1,17 @@
-import { type BasicSample, EmptySample, SampleTypes } from "spessasynth_core";
+import {
+    AudioFiles,
+    type BasicSample,
+    EmptySample,
+    SampleTypes
+} from "spessasynth_core";
 import { CreateSampleAction } from "./create_actions/create_sample_action.ts";
 import { getRootKeyFromName } from "../utils/root_key_from_name.ts";
-import { logError } from "../utils/core_utils.ts";
-import { readWavLoop, readWavRootKey } from "./wav_loop.ts";
+import { logError, logWarn } from "../utils/core_utils.ts";
+import { isWavFile, readWavRootKey } from "./wav_file.ts";
+import {
+    encodeSampleData,
+    setSampleData
+} from "../core_backend/sample_data.ts";
 import {
     type AudioDecoder,
     decodeAudioFile
@@ -81,8 +90,47 @@ export function prepareImportedAudio(
 }
 
 /**
+ * Decodes all channels of an audio file. spessasynth_core reads a WAV file in a format it knows
+ * exactly, at its own rate and with its loop and format. The browser decodes the rest as new
+ * audio, without a loop.
+ */
+async function decodeAudio(context: AudioDecoder, buffer: ArrayBuffer) {
+    if (isWavFile(new DataView(buffer))) {
+        try {
+            const wav = AudioFiles.readWAV(buffer);
+            const { loopStart, loopEnd } = wav;
+            return {
+                channels: wav.audioData,
+                sampleRate: wav.sampleRate,
+                format: wav.format,
+                fileLoop:
+                    loopStart === undefined || loopEnd === undefined
+                        ? undefined
+                        : { loopStart, loopEnd }
+            };
+        } catch (error) {
+            // The browser may still decode formats core does not read, such as µ-law and ADPCM
+            logWarn(
+                "Core cannot read the WAV file, decoding it in the browser.",
+                error
+            );
+        }
+    }
+    const audioBuffer = await decodeAudioFile(context, buffer);
+    return {
+        channels: Array.from({ length: audioBuffer.numberOfChannels }, (_, i) =>
+            audioBuffer.getChannelData(i)
+        ),
+        sampleRate: audioBuffer.sampleRate,
+        format: "audio" as const,
+        fileLoop: undefined
+    };
+}
+
+/**
  * Decodes an audio file, keeps the loop of a WAV file and applies the import options.
  * Only the first two channels are kept, `channelCount` tells how many the file has.
+ * `format` is how to store the audio: a WAV file's own format, or new audio for other files.
  * Throws when the file cannot be decoded.
  */
 export async function decodeImportedAudio(
@@ -90,43 +138,28 @@ export async function decodeImportedAudio(
     buffer: ArrayBuffer,
     options: ImportOptions
 ) {
-    // Read first, decoding takes the buffer
-    const wavLoop = readWavLoop(buffer);
-    const audioBuffer = await decodeAudioFile(context, buffer);
-    const { sampleRate, numberOfChannels } = audioBuffer;
-
-    // The browser decodes at its own rate, so the file's loop is scaled to it
-    const ratio = wavLoop ? sampleRate / wavLoop.sampleRate : 1;
-    const fileLoop = wavLoop
-        ? {
-              loopStart: Math.min(
-                  audioBuffer.length,
-                  Math.round(wavLoop.start * ratio)
-              ),
-              loopEnd: Math.min(
-                  audioBuffer.length,
-                  Math.round(wavLoop.end * ratio)
-              )
-          }
-        : undefined;
-    const decoded = Array.from(
-        { length: Math.min(numberOfChannels, 2) },
-        (_, i) => audioBuffer.getChannelData(i)
-    );
+    const decoded = await decodeAudio(context, buffer);
+    const { sampleRate, format } = decoded;
     const { channels, loop } = prepareImportedAudio(
-        decoded,
+        decoded.channels.slice(0, 2),
         sampleRate,
-        fileLoop,
+        decoded.fileLoop,
         options
     );
-    return { channels, loop, sampleRate, channelCount: numberOfChannels };
+    return {
+        channels,
+        loop,
+        sampleRate,
+        format,
+        channelCount: decoded.channels.length
+    };
 }
 
 /**
  * Decodes an audio file into a sample, or a stereo pair for a stereo file, named after the
  * file (with a number when the name is taken). A note in the name ("Piano C4") becomes the root
- * key, or else the unity note of a WAV file, and the loop of a WAV file is kept. Throws when the
- * file cannot be decoded.
+ * key, or else the unity note of a WAV file, and the loop and the bit depth of a WAV file are
+ * kept. Throws when the file cannot be decoded.
  */
 async function decodeSampleFile(
     context: AudioDecoder,
@@ -137,7 +170,7 @@ async function decodeSampleFile(
     const buffer = await file.arrayBuffer();
     // Read first, decoding takes the buffer
     const wavKey = readWavRootKey(buffer);
-    const { channels, loop, sampleRate } = await decodeImportedAudio(
+    const { channels, loop, sampleRate, format } = await decodeImportedAudio(
         context,
         buffer,
         options
@@ -155,7 +188,8 @@ async function decodeSampleFile(
     const createSample = (name: string, data: Float32Array) => {
         const sample = new EmptySample();
         sample.name = name;
-        sample.setAudioData(data, sampleRate);
+        sample.sampleRate = sampleRate;
+        setSampleData(sample, encodeSampleData(data, format, sampleRate));
         sample.loopStart = loop.loopStart;
         sample.loopEnd = loop.loopEnd;
         if (nameKey !== undefined) {

@@ -12,16 +12,22 @@ import { BankFormatField } from "./bank_format_field.tsx";
 const MS_PER_MINUTE = 60_000;
 
 /**
- * An SF2 INFO text is at most 256 bytes with its closing zero, and core writes a byte per
- * character. The comment may be 65,536 bytes. DLS has no limits, but a name this long is enough.
+ * An SF2 INFO text is at most 256 bytes with its closing zero, the comment 65,536. Core writes
+ * Latin-1 text with a byte per character, so in SF2 mode a field takes that many characters.
+ * Other letters take more bytes, which the save warns about (`hasCutInfoText`). SFe and DLS
+ * files have no limits.
  */
 const INFO_TEXT_LENGTH = 255;
 const COMMENT_LENGTH = 65_535;
 
 /**
- * Formats a date as local 'YYYY-MM-DDTHH:MM', which is what datetime-local inputs use.
+ * Formats a date as local 'YYYY-MM-DDTHH:MM', which is what datetime-local inputs use. An
+ * unknown date is an empty field.
  */
-function toLocalDateTimeValue(date: Date) {
+function toLocalDateTimeValue(date: Date | undefined) {
+    if (!date) {
+        return "";
+    }
     const local = new Date(
         date.getTime() - date.getTimezoneOffset() * MS_PER_MINUTE
     );
@@ -38,17 +44,27 @@ interface InfoTextFieldProps {
     id: string;
     label: string;
     value: string;
+    /**
+     * Undefined in SFe mode, which has no limit.
+     */
+    maxLength: number | undefined;
     onCommit: (value: string) => void;
 }
 
-function InfoTextField({ id, label, value, onCommit }: InfoTextFieldProps) {
+function InfoTextField({
+    id,
+    label,
+    value,
+    maxLength,
+    onCommit
+}: InfoTextFieldProps) {
     return (
         <span>
             <label htmlFor={id}>{label}</label>
             <WaitingInput
                 className={"pretty_input hover_brightness"}
                 id={id}
-                maxLength={INFO_TEXT_LENGTH}
+                maxLength={maxLength}
                 onCommit={(v) => {
                     onCommit(v);
                     return v;
@@ -61,17 +77,18 @@ function InfoTextField({ id, label, value, onCommit }: InfoTextFieldProps) {
 }
 
 interface CreationDateFieldProps {
-    date: Date;
-    onCommit: (date: Date) => void;
+    date: Date | undefined;
+    onCommit: (date: Date | undefined) => void;
 }
 
 /**
  * Commits on blur, typing a year digit by digit would make an undo step each. The field is not
- * controlled, as a half typed date has no value to control it with.
+ * controlled, as a half typed date has no value to control it with. Emptying the field makes
+ * the date unknown, which files leave out.
  */
 function CreationDateField({ date, onCommit }: CreationDateFieldProps) {
     const { t } = useTranslation();
-    // Remounts the field, which shows the bank's date again after Escape or emptying it
+    // Remounts the field, which shows the bank's date again after Escape or a half typed date
     const [revision, setRevision] = useState(0);
     // Set by Escape, so the blur that follows does not apply the draft
     const cancelRef = useRef(false);
@@ -102,16 +119,21 @@ function CreationDateField({ date, onCommit }: CreationDateFieldProps) {
                 onBlur={(e) => {
                     const isCanceled = cancelRef.current;
                     cancelRef.current = false;
+                    const text = e.target.value;
+                    // A half typed date reads as an empty value too, only its flag tells
+                    const isCleared =
+                        text === "" && !e.target.validity.badInput;
                     // The value is local time, valueAsDate does not work for this input type
-                    const typed = new Date(e.target.value);
-                    const isValid = !Number.isNaN(typed.getTime());
+                    const typed = isCleared ? undefined : new Date(text);
+                    const isValid =
+                        typed === undefined || !Number.isNaN(typed.getTime());
                     if (
                         !isCanceled &&
                         isValid &&
                         toLocalDateTimeValue(typed) !== value
                     ) {
                         onCommit(typed);
-                    } else if (e.target.value !== value) {
+                    } else if (text !== value || e.target.validity.badInput) {
                         setRevision((r) => r + 1);
                     }
                 }}
@@ -125,6 +147,8 @@ export function EditableInfo() {
     const { session, apply } = useBankEditor();
     const layout = useLayout();
     const info = useBankSnapshot(session.store, (s) => s.info);
+    const isSFe = useBankSnapshot(session.store, (s) => s.format === "sfe");
+    const textLength = isSFe ? undefined : INFO_TEXT_LENGTH;
 
     function setInfo<K extends keyof SoundBankInfoData>(
         fourCC: K,
@@ -142,6 +166,7 @@ export function EditableInfo() {
             id={id}
             label={label}
             value={info[field] ?? ""}
+            maxLength={textLength}
             onCommit={(v) => setInfo(field, v)}
         />
     );
@@ -154,7 +179,7 @@ export function EditableInfo() {
             className={"pretty_input hover_brightness"}
             id={"INAM"}
             aria-label={t("bankInfo.name")}
-            maxLength={INFO_TEXT_LENGTH}
+            maxLength={textLength}
             onCommit={(name) => {
                 setInfo("name", name);
                 return name;
@@ -194,7 +219,9 @@ export function EditableInfo() {
                     className={"pretty_input hover_brightness"}
                     id={"ICMT"}
                     aria-label={t("bankInfo.description")}
-                    maxLength={COMMENT_LENGTH - subjectLength}
+                    maxLength={
+                        isSFe ? undefined : COMMENT_LENGTH - subjectLength
+                    }
                     onCommit={(v) => setInfo("comment", v)}
                     value={info.comment ?? ""}
                     placeholder={t("bankInfo.description")}

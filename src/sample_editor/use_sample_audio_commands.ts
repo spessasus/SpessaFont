@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { audioToWav, type BasicSample } from "spessasynth_core";
+import { AudioFiles, type BasicSample } from "spessasynth_core";
 import { useAudioEngine } from "../core_backend/audio_engine_context.ts";
 import { useBankEditor } from "../bank_editor/bank_editor_context.ts";
 import { logError } from "../utils/core_utils.ts";
@@ -78,6 +78,7 @@ export function useSampleAudioCommands(
                           sample,
                           decoded.channels,
                           decoded.sampleRate,
+                          decoded.format,
                           decoded.loop
                       );
             if (actions) {
@@ -101,15 +102,21 @@ export function useSampleAudioCommands(
 
     const equalize = (settings: EqualizerSettings) =>
         run(async () => {
-            const { actions, isClipping } = await createEqualizerActions(
+            const { actions, clipping } = await createEqualizerActions(
                 session,
                 [sample],
                 settings
             );
             onBeforeChange();
             apply(actions);
-            if (isClipping) {
-                toast.error(t("sampleLocale.equalizer.clipping"));
+            if (clipping) {
+                toast.error(
+                    t(
+                        clipping === "now"
+                            ? "sampleLocale.equalizer.clipped"
+                            : "sampleLocale.equalizer.clipping"
+                    )
+                );
             }
         });
 
@@ -134,22 +141,24 @@ export function useSampleAudioCommands(
     const exportWav = (isLoopOnly: boolean) =>
         run(async () => {
             const { loopStart, loopEnd, sampleRate } = sample;
-            // In seconds, which core rounds to frames. The loop export is all loop
-            const toSeconds = (frame: number) => frame / sampleRate;
+            // The loop export is all loop
             const loop =
                 loopEnd <= loopStart
-                    ? undefined
+                    ? {}
                     : {
-                          start: toSeconds(isLoopOnly ? 0 : loopStart),
-                          end: toSeconds(
-                              isLoopOnly ? loopEnd - loopStart : loopEnd
-                          )
+                          loopStart: isLoopOnly ? 0 : loopStart,
+                          loopEnd: isLoopOnly ? loopEnd - loopStart : loopEnd
                       };
-            const wav = audioToWav(
-                await getExportChannels(session, sample, isLoopOnly),
-                sampleRate,
-                { normalizeAudio: false, loop }
+            const { channels, format } = await getExportChannels(
+                session,
+                sample,
+                isLoopOnly
             );
+            const wav = AudioFiles.writeWAV(channels, sampleRate, {
+                normalizeAudio: false,
+                format,
+                ...loop
+            });
             const name = isLoopOnly ? `${sample.name}_loop` : sample.name;
             downloadBlob(new Blob([wav], { type: "audio/wav" }), `${name}.wav`);
         });

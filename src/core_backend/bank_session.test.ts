@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+    AudioFiles,
     type BasicSample,
     EmptySample,
     SoundBankLoader
@@ -19,6 +20,9 @@ import { SaveError, type SaveFileHandle } from "./persistence.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import type { BankSession } from "./bank_session.ts";
 import { ClipboardManager } from "./clipboard_manager.ts";
+import { encodeSampleData, getSampleFormat } from "./sample_data.ts";
+import { encodeVorbis } from "../test_utils/test_vorbis.ts";
+import { createRawWav } from "../test_utils/raw_wav.ts";
 
 const encoder = vi.hoisted(() => ({ isLoadFailing: false, isFailing: false }));
 
@@ -84,7 +88,7 @@ describe("BankSession.save", () => {
     it("changes nothing when the file picker is cancelled", async () => {
         const session = createTestSession();
         const sample = session.document.samples[0];
-        const data = await session.readStoredData(sample);
+        const data = await session.readSampleData(sample);
         vi.stubGlobal("showSaveFilePicker", () =>
             Promise.reject(new DOMException("Cancelled", "AbortError"))
         );
@@ -92,8 +96,8 @@ describe("BankSession.save", () => {
         // An SF3 save compresses every sample, so this must happen after the picker
         await expect(session.save("sf3", "x")).rejects.toThrow("Cancelled");
 
-        expect(await session.readStoredData(sample)).toEqual(data);
-        expect(sample.isCompressed).toBe(false);
+        expect(await session.readSampleData(sample)).toEqual(data);
+        expect(getSampleView(session, sample)?.format).toBe("s16le");
         expect(session.history.canUndo).toBe(false);
         expect(session.history.isDirty).toBe(false);
     });
@@ -107,10 +111,7 @@ describe("BankSession.save", () => {
         expect(picker).toHaveBeenCalledTimes(1);
 
         // A compressed sample, as pasted from an SF3 bank
-        session.document.samples[0].setStoredData({
-            form: "vorbis",
-            data: new Uint8Array(8)
-        });
+        session.document.samples[0].setRawData(await encodeVorbis(), 128);
         publishSetUp(session);
         await session.save("auto", "x");
 
@@ -118,6 +119,26 @@ describe("BankSession.save", () => {
         expect(picker).toHaveBeenLastCalledWith(
             expect.objectContaining({ suggestedName: "x.sf3" })
         );
+    });
+
+    it("writes the format its extension says", async () => {
+        const session = createTestSession();
+        // A compressed sample, as pasted from an SF3 bank
+        session.document.samples[0].setRawData(await encodeVorbis(), 128);
+        publishSetUp(session);
+        const { handle, written } = createRecordingHandle("bank.sf3");
+        vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
+
+        await session.save("auto", "x");
+        await session.save("sf2", "x");
+
+        const [sf3, sf2] = written.map((file) =>
+            SoundBankLoader.fromArrayBuffer(file)
+        );
+        expect(sf3.soundBankInfo.version.major).toBe(3);
+        expect(sf3.samples.some((s) => isStoredCompressed(s))).toBe(true);
+        expect(sf2.soundBankInfo.version).toEqual({ major: 2, minor: 4 });
+        expect(sf2.samples.some((s) => isStoredCompressed(s))).toBe(false);
     });
 
     it("keeps an edit made while the file is written unsaved", async () => {
@@ -148,26 +169,26 @@ describe("ConvertSamplesAction", () => {
         session.history.do([
             new EditSampleAction(sample, "loopEnd", sample.loopEnd, 100)
         ]);
-        const before = await session.readStoredData(sample);
+        const before = await session.readSampleData(sample);
         vi.stubGlobal("showSaveFilePicker", () =>
             Promise.resolve(createHandle(undefined, "bank.sf3"))
         );
 
         await session.save("sf3", "x");
-        const converted = await session.readStoredData(sample);
-        expect(converted.form).toBe("vorbis");
-        expect(getSampleView(session, sample)?.isCompressed).toBe(true);
+        const converted = await session.readSampleData(sample);
+        expect(getSampleFormat(converted)).toBe("vorbis");
+        expect(getSampleView(session, sample)?.format).toBe("vorbis");
         expectMirrorUpToDate(session);
         expect(session.history.isDirty).toBe(false);
 
         session.history.undo();
-        expect(await session.readStoredData(sample)).toEqual(before);
-        expect(getSampleView(session, sample)?.isCompressed).toBe(false);
+        expect(await session.readSampleData(sample)).toEqual(before);
+        expect(getSampleView(session, sample)?.format).toBe("s16le");
         expect(sample.loopEnd).toBe(100);
         expectMirrorUpToDate(session);
 
         session.history.redo();
-        const redone = await session.readStoredData(sample);
+        const redone = await session.readSampleData(sample);
         expect(redone).toEqual(converted);
     });
 
@@ -182,12 +203,95 @@ describe("ConvertSamplesAction", () => {
 
         await session.save("sf2", "x");
 
-        const decoded = await session.readStoredData(sample);
-        expect(decoded.form).not.toBe("vorbis");
+        const decoded = await session.readSampleData(sample);
+        expect(getSampleFormat(decoded)).toBe("s16le");
         expect(getSampleView(session, sample)).toMatchObject({
-            isCompressed: false,
+            format: "s16le",
             length
         });
+        expectMirrorUpToDate(session);
+    });
+
+    it("turns data core cannot decode into one silent point on an SF2 save, as the file has it", async () => {
+        const session = createTestSession();
+        const sample = session.document.samples[0];
+        // Data that is neither an Ogg Vorbis stream nor a WAV file, like FLAC
+        sample.setRawData(new Uint8Array(64).fill(7), 64);
+        sample.loopStart = 10;
+        sample.loopEnd = 50;
+        publishSetUp(session);
+        const before = { loopStart: sample.loopStart, loopEnd: sample.loopEnd };
+        const { handle, written } = createRecordingHandle("bank.sf2");
+        vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
+
+        await session.save("sf2", "x");
+
+        expect(getSampleView(session, sample)).toMatchObject({
+            format: "s16le",
+            length: 1,
+            loopStart: 0,
+            loopEnd: 0
+        });
+        expect(await session.readAudio(sample)).toEqual(new Float32Array(1));
+        const saved = SoundBankLoader.fromArrayBuffer(written[0]);
+        const savedSample = saved.samples.find((s) => s.name === sample.name);
+        expect(savedSample).toMatchObject({
+            sampleLength: 1,
+            loopStart: 0,
+            loopEnd: 0
+        });
+        session.history.undo();
+        expect(getSampleView(session, sample)).toMatchObject({
+            format: "other",
+            length: 64,
+            loopStart: before.loopStart,
+            loopEnd: before.loopEnd
+        });
+        expectMirrorUpToDate(session);
+    });
+
+    it("keeps the samples whose rate the encoder cannot use PCM on an SF3 save", async () => {
+        const session = createTestSession();
+        const [silent, high] = session.document.samples;
+        session.history.do([
+            new EditSampleAction(silent, "sampleRate", silent.sampleRate, 0),
+            new EditSampleAction(high, "sampleRate", high.sampleRate, 200_001)
+        ]);
+        const extra = addExtraSample(session);
+        vi.stubGlobal("showSaveFilePicker", () =>
+            Promise.resolve(createHandle(undefined, "bank.sf3"))
+        );
+
+        await session.save("sf3", "x");
+
+        expect(getSampleView(session, silent)?.format).toBe("s16le");
+        expect(getSampleView(session, high)?.format).toBe("s16le");
+        expect(getSampleView(session, extra)?.format).toBe("vorbis");
+        expectMirrorUpToDate(session);
+    });
+
+    it("keeps a WAV file core cannot decode as it is on an SF3 save, as core's writer does", async () => {
+        const session = createTestSession();
+        const sample = session.document.samples[0];
+        // µ-law, which core does not decode
+        const wav = createRawWav(7, 8, 100);
+        sample.setRawData(wav, 100);
+        publishSetUp(session);
+        const extra = addExtraSample(session);
+        const { handle, written } = createRecordingHandle("bank.sf3");
+        vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
+
+        await session.save("sf3", "x");
+
+        expect(getSampleView(session, sample)).toMatchObject({
+            format: "other",
+            length: 100
+        });
+        expect(getSampleView(session, extra)?.format).toBe("vorbis");
+        const saved = SoundBankLoader.fromArrayBuffer(written[0]);
+        const savedSample = saved.samples.find((s) => s.name === sample.name);
+        // Core reads the file into a subclass with fields of its own, so plain bytes are compared
+        expect(Uint8Array.from(savedSample?.getRawData() ?? [])).toEqual(wav);
         expectMirrorUpToDate(session);
     });
 
@@ -250,6 +354,13 @@ function addExtraSample(session: BankSession) {
     return extra;
 }
 
+/**
+ * Whether core counts the sample's data as compressed: Vorbis, A-law, or data it cannot play.
+ */
+function isStoredCompressed(sample: BasicSample) {
+    return AudioFiles.isCompressed(sample.getRawData());
+}
+
 function getMirrorSample(session: BankSession, sample: BasicSample) {
     const mirrored = getMirror(session).getSample(getObjectId(sample));
     if (!mirrored) {
@@ -276,18 +387,18 @@ describe("saves while the bank changes", () => {
         expect(written).toHaveLength(1);
         expect(session.history.state.undoLabel).toBe("convertSamples");
         expect(session.history.isDirty).toBe(true);
-        expect(getSampleView(session, kept)?.isCompressed).toBe(true);
-        expect(getMirrorSample(session, kept).isCompressed).toBe(true);
+        expect(getSampleView(session, kept)?.format).toBe("vorbis");
+        expect(isStoredCompressed(getMirrorSample(session, kept))).toBe(true);
         // The removed sample was not converted in the editor, so not in the mirror either
-        expect(getMirrorSample(session, extra).isCompressed).toBe(false);
+        expect(isStoredCompressed(getMirrorSample(session, extra))).toBe(false);
         expectMirrorUpToDate(session);
         expectViewsUpToDate(session);
 
         session.history.undo();
-        expect(getMirrorSample(session, kept).isCompressed).toBe(false);
+        expect(isStoredCompressed(getMirrorSample(session, kept))).toBe(false);
         session.history.undo();
-        expect(getSampleView(session, extra)?.isCompressed).toBe(false);
-        expect(getMirrorSample(session, extra).isCompressed).toBe(false);
+        expect(getSampleView(session, extra)?.format).toBe("audio");
+        expect(isStoredCompressed(getMirrorSample(session, extra))).toBe(false);
         expectMirrorUpToDate(session);
         expectViewsUpToDate(session);
     });
@@ -298,7 +409,7 @@ describe("saves while the bank changes", () => {
         const [looped, replaced] = session.document.samples.filter(
             (s) => s !== extra
         );
-        const replacedBefore = await session.readStoredData(replaced);
+        const replacedBefore = await session.readSampleData(replaced);
         const newAudio = new Float32Array(500).fill(0.5);
         vi.stubGlobal("showSaveFilePicker", () =>
             Promise.resolve(createHandle(undefined, "bank.sf3"))
@@ -313,22 +424,26 @@ describe("saves while the bank changes", () => {
             ]);
             session.history.do([
                 new ReplaceSampleAudioAction(replaced, replacedBefore, {
-                    data: newAudio,
-                    sampleRate: 44_100
+                    data: encodeSampleData(newAudio, "audio", 44_100),
+                    sampleRate: 44_100,
+                    loopStart: 0,
+                    loopEnd: newAudio.length
                 })
             ]);
         });
 
         // Only the sample nothing touched is converted
-        expect(getSampleView(session, extra)?.isCompressed).toBe(true);
-        expect(getSampleView(session, looped)?.isCompressed).toBe(false);
-        expect(getMirrorSample(session, looped).isCompressed).toBe(false);
+        expect(getSampleView(session, extra)?.format).toBe("vorbis");
+        expect(getSampleView(session, looped)?.format).toBe("s16le");
+        expect(isStoredCompressed(getMirrorSample(session, looped))).toBe(
+            false
+        );
         expect(await session.readAudio(replaced)).toEqual(newAudio);
         expectMirrorUpToDate(session);
 
         session.history.undo();
         expect(session.history.state.undoLabel).toBe("changeAudio");
-        expect(getSampleView(session, extra)?.isCompressed).toBe(false);
+        expect(getSampleView(session, extra)?.format).toBe("audio");
         expect(looped.loopEnd).toBe(50);
         expect(getMirrorSample(session, looped).loopEnd).toBe(50);
         expect(await session.readAudio(replaced)).toEqual(newAudio);
@@ -374,11 +489,13 @@ describe("saves while the bank changes", () => {
         for (const session of [pasted, dropped]) {
             const copy = session.document.samples.at(-1);
             if (!copy) throw new Error("No copy.");
-            expect(getSampleView(session, copy)?.isCompressed).toBe(false);
-            expect(getMirrorSample(session, copy).isCompressed).toBe(false);
+            expect(getSampleView(session, copy)?.format).toBe("s16le");
+            expect(isStoredCompressed(getMirrorSample(session, copy))).toBe(
+                false
+            );
             expectMirrorUpToDate(session);
         }
-        expect(getMirrorSample(saved, sample).isCompressed).toBe(true);
+        expect(isStoredCompressed(getMirrorSample(saved, sample))).toBe(true);
     });
 
     it("lets a second save wait for the first", async () => {
@@ -445,7 +562,9 @@ describe("saves while the bank changes", () => {
         );
 
         expect(written).toHaveLength(0);
-        expect(getMirrorSample(session, sample).isCompressed).toBe(false);
+        expect(isStoredCompressed(getMirrorSample(session, sample))).toBe(
+            false
+        );
         expect(session.history.canUndo).toBe(false);
     });
 
@@ -468,7 +587,7 @@ describe("saves while the bank changes", () => {
     it("puts the converted samples back when writing fails after the conversion", async () => {
         const session = createTestSession();
         const sample = session.document.samples[0];
-        vi.spyOn(getMirror(session).bank, "writeSF2").mockImplementation(() => {
+        vi.spyOn(getMirror(session).bank, "writeSF3").mockImplementation(() => {
             throw new Error("Out of memory");
         });
         vi.stubGlobal("showSaveFilePicker", () =>
@@ -477,27 +596,20 @@ describe("saves while the bank changes", () => {
 
         await expect(session.save("sf3", "x")).rejects.toThrow(SaveError);
 
-        expect(getMirrorSample(session, sample).isCompressed).toBe(false);
-        expect(getSampleView(session, sample)?.isCompressed).toBe(false);
+        expect(isStoredCompressed(getMirrorSample(session, sample))).toBe(
+            false
+        );
+        expect(getSampleView(session, sample)?.format).toBe("s16le");
         expect(session.history.canUndo).toBe(false);
     });
 });
 
 describe("copies of converted samples", () => {
-    it("carry the converted form and length, so an auto save of another bank asks for .sf3", async () => {
+    it("carry the converted format and length, so an auto save of another bank asks for .sf3", async () => {
         const host = createTestHost();
         const converted = createTestSession(host);
         const other = createTestSession(host);
         const sample = converted.document.samples[0];
-        // A rate the SF3 conversion resamples
-        converted.history.do([
-            new EditSampleAction(
-                sample,
-                "sampleRate",
-                sample.sampleRate,
-                192_000
-            )
-        ]);
         const picker = vi.fn((options: { suggestedName: string }) =>
             Promise.resolve(createHandle(undefined, options.suggestedName))
         );
@@ -524,10 +636,10 @@ describe("copies of converted samples", () => {
             const copy = copyInto(session);
             const mirrored = getMirrorSample(session, copy);
             expect(getSampleView(session, copy)).toMatchObject({
-                isCompressed: true,
+                format: "vorbis",
                 length: mirrored.sampleLength
             });
-            expect(mirrored.isCompressed).toBe(true);
+            expect(isStoredCompressed(mirrored)).toBe(true);
         }
         await other.save("auto", "other");
         expect(picker).toHaveBeenLastCalledWith(
@@ -550,8 +662,58 @@ describe("copies of converted samples", () => {
         );
         const copy = session.document.samples.at(-1);
         if (!copy) throw new Error("No copy.");
-        expect(getSampleView(session, copy)?.isCompressed).toBe(false);
+        expect(getSampleView(session, copy)?.format).toBe("s16le");
         expect(session.hasCompressedSamples()).toBe(false);
+    });
+});
+
+/**
+ * Gives the first sample A-law data, which DLS files can have.
+ */
+function setALaw(session: BankSession) {
+    const sample = session.document.samples[0];
+    sample.setRawData(createRawWav(6, 8, 128), 128);
+    publishSetUp(session);
+    return sample;
+}
+
+describe("A-law samples", () => {
+    it("count as PCM, so an SF2 save keeps them and the next auto save stays SF2", async () => {
+        const session = createTestSession();
+        const sample = setALaw(session);
+        const audio = await session.readAudio(sample);
+        expect(getSampleView(session, sample)?.format).toBe("alaw");
+        expect(session.hasCompressedSamples()).toBe(false);
+        const { handle, written } = createRecordingHandle("bank.sf2");
+        const picker = vi.fn(() => Promise.resolve(handle));
+        vi.stubGlobal("showSaveFilePicker", picker);
+
+        await session.save("sf2", "x");
+
+        // Core's SF2 writer stores the A-law points as 16-bit, which loses nothing
+        const saved = SoundBankLoader.fromArrayBuffer(written[0]);
+        const savedSample = saved.samples.find((s) => s.name === sample.name);
+        expect(savedSample?.getAudioData()).toEqual(audio);
+        expect(getSampleView(session, sample)?.format).toBe("alaw");
+        expect(session.history.canUndo).toBe(false);
+        await session.save("auto", "x");
+        // An SF3 save would ask for a .sf3 file
+        expect(picker).toHaveBeenCalledTimes(1);
+        expect(written).toHaveLength(2);
+        expectMirrorUpToDate(session);
+    });
+
+    it("are compressed on an SF3 save, as SF3 players expect Vorbis", async () => {
+        const session = createTestSession();
+        const sample = setALaw(session);
+        vi.stubGlobal("showSaveFilePicker", () =>
+            Promise.resolve(createHandle(undefined, "bank.sf3"))
+        );
+
+        await session.save("sf3", "x");
+
+        expect(getSampleView(session, sample)?.format).toBe("vorbis");
+        expectMirrorUpToDate(session);
     });
 });
 
@@ -603,14 +765,12 @@ describe("DLS saves", () => {
 });
 
 describe("loading", () => {
-    it("takes the length of an undecodable compressed sample from the mirror", async () => {
-        // A sample flagged as compressed whose data is no Ogg stream, like FLAC
+    it("counts the samples core cannot play", async () => {
+        // Data that is neither an Ogg Vorbis stream nor a WAV file, like FLAC. SFe files
+        // keep such data as it is
         const bank = getMirror(createTestSession()).bank;
-        bank.samples[0].setStoredData({
-            form: "vorbis",
-            data: new Uint8Array(64).fill(7)
-        });
-        const file = bank.writeSF2();
+        bank.samples[0].setRawData(new Uint8Array(64).fill(7), 64);
+        const file = bank.writeSFe();
         const { loadSoundBank } = await import("./load_sound_bank.ts");
         const host = createTestHost();
         const { BankSession } = await import("./bank_session.ts");
@@ -621,13 +781,32 @@ describe("loading", () => {
         if (!sample) throw new Error("No sample.");
 
         expect(session.undecodableSampleCount).toBe(1);
-        const mirrorLength = host.host
+        const mirrored = host.host
             .getMirrorOf(session.id)
-            .getSample(getObjectId(sample))?.sampleLength;
-        await vi.waitFor(() => {
-            expect(getSampleView(session, sample)?.length).toBe(mirrorLength);
+            .getSample(getObjectId(sample));
+        expect(getSampleView(session, sample)).toMatchObject({
+            format: "other",
+            length: mirrored?.sampleLength
         });
-        expect(mirrorLength).toBeGreaterThan(0);
-        expect(sample.sampleLength).toBe(mirrorLength);
+    });
+
+    it("keeps the A-law of a DLS file, which core plays", async () => {
+        const bank = getMirror(createTestSession()).bank;
+        bank.samples[0].setRawData(createRawWav(6, 8, 64), 64);
+        const file = bank.writeDLS();
+        const { loadSoundBank } = await import("./load_sound_bank.ts");
+        const host = createTestHost();
+        const { BankSession } = await import("./bank_session.ts");
+        const session = new BankSession(host.client, loadSoundBank(file));
+        const sample = session.document.samples.find(
+            (s) => s.name === bank.samples[0].name
+        );
+        if (!sample) throw new Error("No sample.");
+
+        expect(session.undecodableSampleCount).toBe(0);
+        expect(getSampleView(session, sample)).toMatchObject({
+            format: "alaw",
+            length: 64
+        });
     });
 });

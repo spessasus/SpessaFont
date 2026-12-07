@@ -75,12 +75,14 @@ describe("SynthHost handoff", () => {
         ]);
         session.history.do([new DeletePresetAction(document.presets[1])]);
         const before = render(getMirror(session).bank);
+        // The sample keeps its 16-bit points, so the audio is not the floats given
+        const audioBefore = [...(await session.readAudio(sample))];
 
         await moveTestHost(testHost);
 
         expectMirrorUpToDate(session);
         expect(render(getMirror(session).bank)).toEqual(before);
-        expect([...(await session.readAudio(sample))]).toEqual([...audio]);
+        expect([...(await session.readAudio(sample))]).toEqual(audioBefore);
         session.history.do([
             new EditSampleAction(sample, "originalKey", sample.originalKey, 64)
         ]);
