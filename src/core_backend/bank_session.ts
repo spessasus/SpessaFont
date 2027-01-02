@@ -202,12 +202,6 @@ export class BankSession implements SampleDataSource {
         return 1;
     }
 
-    private hasFLACOrALawSamples() {
-        return this.document.samples.some((s) =>
-            isUncommonSF3Format(this.getSampleFormat(s))
-        );
-    }
-
     private async performSave(
         format: SaveFormat,
         unnamed: string,
@@ -375,7 +369,9 @@ export class BankSession implements SampleDataSource {
             format === "auto" &&
             !this.keepsUncommonSF3Samples &&
             this.getFileFormat(format) === "sf3" &&
-            this.hasFLACOrALawSamples()
+            this.document.samples.some((s) =>
+                isUncommonSF3Format(this.getSampleFormat(s))
+            )
         );
     }
 
@@ -415,7 +411,6 @@ export class BankSession implements SampleDataSource {
     public getFileFormat(format: SaveFormat) {
         return getFileFormat(
             this.hasCompressedSamples(),
-            this.hasFLACOrALawSamples(),
             format,
             this.getWriteFormat(format)
         );

@@ -69,26 +69,18 @@ export function resolveWriteFormat(
 
 /**
  * The format of the file a save writes. An explicit SF2 or SF3 save
- * writes its own (the host decodes or compresses the samples first). On "auto" the samples
- * decide: SF3 when any is compressed (a loaded SF3, samples pasted from one, or an earlier SF3
- * save), and SF2 otherwise. FLAC and A-law only count when the last file was an SF3 one, which can
- * hold nothing else. In another bank they are imports, which an SF2 file stores as 16-bit.
+ * writes its own (the host decodes or compresses the samples first). On "auto" a bank whose last
+ * file was SF3 stays SF3, whatever its samples are now, and an SF2 one becomes SF3 when any sample
+ * is compressed (pasted from an SF3 bank).
  */
 export function getFileFormat(
     hasCompressedSamples: boolean,
-    hasUncommonSF3Samples: boolean,
     format: SaveFormat,
     target: WriteFormat
 ): WriteFormat {
-    if (target !== "sf2" && target !== "sf3") {
-        return target;
-    }
-    if (format !== "auto") {
-        return format === "sf3" ? "sf3" : "sf2";
-    }
-    return hasCompressedSamples || (target === "sf3" && hasUncommonSF3Samples)
+    return format === "auto" && target === "sf2" && hasCompressedSamples
         ? "sf3"
-        : "sf2";
+        : target;
 }
 
 function createBlob(binary: ArrayBuffer) {

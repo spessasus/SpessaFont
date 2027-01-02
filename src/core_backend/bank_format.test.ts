@@ -204,6 +204,26 @@ describe("SF3 banks with FLAC samples", () => {
         expect(session.hasUncommonSF3Samples("auto")).toBe(false);
     });
 
+    it("stay SF3 and keep their file after the samples are converted", async () => {
+        const session = openFLACBank();
+        const pick = vi.fn(() => Promise.resolve(createHandle("bank.sf3")));
+        vi.stubGlobal("showSaveFilePicker", pick);
+        await session.save("auto", "x", undefined, "convert");
+        const formats = session.document.samples.map((s) =>
+            session.getSampleFormat(s)
+        );
+        expect(new Set(formats)).toEqual(new Set(["s16le"]));
+        expect(session.hasUncommonSF3Samples("auto")).toBe(false);
+
+        await session.save("auto", "x");
+        expect(session.getFileFormat("auto")).toBe("sf3");
+        // The second save did not ask for another file
+        expect(pick).toHaveBeenCalledTimes(1);
+
+        await session.save("sf2", "x");
+        expect(session.getFileFormat("auto")).toBe("sf2");
+    });
+
     it("keep a sample core cannot decode when the others are converted", async () => {
         // A damaged first frame leaves nothing to decode
         const damaged = createMonoFLAC();
