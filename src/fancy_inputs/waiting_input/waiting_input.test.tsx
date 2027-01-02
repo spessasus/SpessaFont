@@ -95,4 +95,23 @@ describe("WaitingInput", () => {
         // Two bytes each, so the third one does not fit
         expect(onCommit.mock.calls).toEqual([["żó"]]);
     });
+
+    it("does not cut a longer text that was not edited", () => {
+        const onCommit = vi.fn((v: string) => v);
+        const { container } = render(
+            <WaitingInput<string>
+                value={"żółw"}
+                maxBytes={5}
+                onCommit={onCommit}
+            />
+        );
+        const input = container.querySelector("input");
+        if (!input) {
+            throw new Error("The input did not render.");
+        }
+        fireEvent.focus(input);
+        fireEvent.blur(input);
+        expect(onCommit).not.toHaveBeenCalled();
+        expect(input.value).toBe("żółw");
+    });
 });

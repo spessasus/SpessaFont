@@ -67,6 +67,10 @@ export function WaitingInput<T extends string | number>({
             cancelRef.current = false;
             return;
         }
+        // Leaving the field without a change keeps a text that is over the limit
+        if (text === value.toString()) {
+            return;
+        }
         const parsed = parse(text);
         if (parsed !== undefined && parsed.toString() !== value.toString()) {
             onCommit(parsed);
