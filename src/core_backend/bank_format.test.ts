@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EmptySample, GeneratorTypes } from "spessasynth_core";
+import {
+    type BasicSample,
+    EmptySample,
+    GeneratorTypes
+} from "spessasynth_core";
 import {
     createTestHost,
     createTestSession,
@@ -26,16 +30,19 @@ function openAsSFe(edit?: (session: BankSession) => void) {
     return new BankSession(createTestHost().client, loadSoundBank(file));
 }
 
+const createHandle = (name: string): SaveFileHandle => ({
+    name,
+    createWritable: () =>
+        Promise.resolve({
+            write: () => Promise.resolve(),
+            close: () => Promise.resolve()
+        })
+});
+
 function stubSaveFile(name: string) {
-    const handle: SaveFileHandle = {
-        name,
-        createWritable: () =>
-            Promise.resolve({
-                write: () => Promise.resolve(),
-                close: () => Promise.resolve()
-            })
-    };
-    vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
+    vi.stubGlobal("showSaveFilePicker", () =>
+        Promise.resolve(createHandle(name))
+    );
 }
 
 afterEach(() => {
@@ -173,13 +180,14 @@ describe("saving as SFe", () => {
 });
 
 /**
- * Opens an SF3 file that holds only FLAC samples.
+ * Opens an SF3 file that holds only FLAC samples, after `edit` changed them.
  */
-function openFLACBank() {
+function openFLACBank(edit?: (samples: BasicSample[]) => void) {
     const { bank } = getMirror(createTestSession());
     for (const sample of bank.samples) {
         sample.setRawData(createMonoFLAC(), 40);
     }
+    edit?.(bank.samples);
     const file = bank.writeSF3();
     return new BankSession(createTestHost().client, loadSoundBank(file));
 }
@@ -196,28 +204,53 @@ describe("SF3 banks with FLAC samples", () => {
         expect(session.hasUncommonSF3Samples("auto")).toBe(false);
     });
 
-    it("become SF2 once all samples are converted", async () => {
+    it("keep a sample core cannot decode when the others are converted", async () => {
+        // A damaged first frame leaves nothing to decode
+        const damaged = createMonoFLAC();
+        damaged.fill(0, 50);
+        const session = openFLACBank((samples) => {
+            samples[0].setRawData(damaged, 40);
+        });
+        const files = new Array<ArrayBuffer>();
+        vi.stubGlobal("showSaveFilePicker", () =>
+            Promise.resolve({
+                name: "bank.sf3",
+                createWritable: () =>
+                    Promise.resolve({
+                        write: (file: ArrayBuffer) => {
+                            files.push(file);
+                            return Promise.resolve();
+                        },
+                        close: () => Promise.resolve()
+                    })
+            })
+        );
+        await session.save("auto", "x", undefined, "convert");
+        const { sampleFormats } = loadSoundBank(files[0]);
+        const formats = Array.from(sampleFormats.values());
+        expect(formats.filter((f) => f === "flac")).toHaveLength(1);
+        expect(new Set(formats)).toEqual(new Set(["flac", "s16le"]));
+    });
+
+    it("save as SFe when the bank switched while the question was open", async () => {
         const session = openFLACBank();
+        expect(session.hasUncommonSF3Samples("auto")).toBe(true);
+        session.history.do([new SetBankFormatAction("sf2", "sfe")]);
         const names = new Array<string | undefined>();
         vi.stubGlobal(
             "showSaveFilePicker",
             (options: { suggestedName?: string }) => {
                 names.push(options.suggestedName);
-                return Promise.reject(new Error("Canceled"));
+                return Promise.resolve(createHandle("bank.sf4"));
             }
         );
-        await expect(
-            session.save("auto", "x", undefined, "convert")
-        ).rejects.toThrow("Canceled");
-        expect(names[0]).toMatch(/\.sf2$/);
-
-        stubSaveFile("bank.sf2");
         await session.save("auto", "x", undefined, "convert");
-        const formats = session.document.samples.map((s) =>
-            session.getSampleFormat(s)
-        );
-        expect(new Set(formats)).toEqual(new Set(["s16le"]));
-        expect(session.getFileFormat("auto")).toBe("sf2");
+        expect(names[0]).toMatch(/\.sf4$/);
+        expect(session.document.writeFormat).toBe("sfe");
+        // SFe files hold FLAC, so nothing is converted
+        for (const sample of session.document.samples) {
+            expect(session.getSampleFormat(sample)).toBe("flac");
+        }
     });
 
     it("are not made by an import into an SF2 bank", () => {

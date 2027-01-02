@@ -216,11 +216,7 @@ export class BankSession implements SampleDataSource {
     ) {
         const { signal } = this.closeController;
         signal.throwIfAborted();
-        // With all of its compressed samples converted, the bank is an SF2 one
-        const fileFormat =
-            uncommonSF3Samples === "convert" && !this.hasCompressedSamples()
-                ? "sf2"
-                : this.getFileFormat(format);
+        const fileFormat = this.getFileFormat(format);
         const extension = FILE_EXTENSIONS[fileFormat];
         const name = `${this.document.getBankName(unnamed)}.${extension}`;
         // An "auto" save whose contents no longer match the file (SF3 data for a .sf2 file)
@@ -241,7 +237,8 @@ export class BankSession implements SampleDataSource {
             convert = "pcm";
         } else if (format === "sf3") {
             convert = "compressed";
-        } else if (uncommonSF3Samples === "convert") {
+        } else if (fileFormat === "sf3" && uncommonSF3Samples === "convert") {
+            // The bank may have switched to SFe while the question was open
             convert = "uncommonSF3";
         }
         const start = this.store.getSnapshot();
