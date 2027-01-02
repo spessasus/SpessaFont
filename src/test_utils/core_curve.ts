@@ -6,23 +6,36 @@ import type { CustomCurve, ModulatorSource } from "spessasynth_core";
  */
 
 /**
- * The outputs of a standard curve, one for each value of a source with this many values, and one
- * more for No Controller.
+ * The output of a source while it has this value, from 0 to 127 or, for the sources core reads in
+ * 14 bits, from 0 to 16383. No Controller has no value.
  */
-export function readCoreTable(
-    { curve, isBipolar, isNegative }: ModulatorSource,
-    valueCount: 128 | 16_384
-) {
-    const tables = "tables" in curve ? curve.tables : undefined;
-    const index =
-        (valueCount === 128 ? 0 : 4) +
-        (isBipolar ? 2 : 0) +
-        (isNegative ? 1 : 0);
-    const table: unknown = Array.isArray(tables) ? tables[index] : undefined;
-    if (!(table instanceof Float32Array) || table.length !== valueCount + 1) {
-        throw new TypeError("Core keeps its curves in another way now.");
+export function readCoreOutput(source: ModulatorSource, value: number) {
+    const getValue: unknown =
+        "getValue" in source ? source.getValue : undefined;
+    if (typeof getValue !== "function") {
+        throw new TypeError("Core reads its sources in another way now.");
     }
-    return table;
+    // What the method reads of a channel and a voice, each source set to the value
+    const channel = {
+        midiControllers: { [source.index]: value << 7 },
+        polyPressures: [value],
+        midiParameters: {
+            pressure: value,
+            // In semitones and in cents
+            pitchWheelRange: value / 128,
+            modulationDepth: value / 10.24
+        }
+    };
+    const voice = { velocity: value, targetKey: value, midiNote: 0 };
+    const output: unknown = Reflect.apply(getValue, source, [
+        channel,
+        value,
+        voice
+    ]);
+    if (typeof output !== "number" || Number.isNaN(output)) {
+        throw new TypeError("Core reads its sources in another way now.");
+    }
+    return output;
 }
 
 /**

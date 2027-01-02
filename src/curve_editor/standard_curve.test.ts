@@ -2,91 +2,123 @@ import { describe, expect, it } from "vitest";
 import {
     CustomCurve,
     ModulatorControllerSources,
-    type ModulatorCurveType,
     ModulatorCurveTypes,
-    ModulatorSource,
-    type ModulatorSourceIndex
+    ModulatorSource
 } from "spessasynth_core";
-import { readCoreTable, readCoreY } from "../test_utils/core_curve.ts";
-import { CURVE_CENTER, CURVE_RANGE } from "./curve_points.ts";
+import { readCoreOutput } from "../test_utils/core_curve.ts";
 import { getStandardCurvePoints } from "./standard_curve.ts";
 
-const { noteOnVelocity, pitchWheel, noController } = ModulatorControllerSources;
-const DIRECTIONS = [false, true].flatMap((isBipolar) =>
-    [false, true].map((isNegative) => ({ isBipolar, isNegative }))
-);
-const CURVES = DIRECTIONS.flatMap((direction) =>
-    (["linear", "concave", "convex", "switch"] as const).map((name) => ({
-        name,
-        ...direction
-    }))
-);
+const {
+    noController,
+    noteOnVelocity,
+    noteOnKeyNum,
+    polyPressure,
+    channelPressure,
+    pitchWheel,
+    pitchWheelRange,
+    modulationDepthRange
+} = ModulatorControllerSources;
+
+const MIDI_VALUES = Array.from({ length: 128 }, (_, i) => i);
+const FINE_VALUES = Array.from({ length: 16_384 }, (_, i) => i);
 
 /**
- * The outputs of a standard curve in core, and of the custom curve made from it.
+ * Every source with the values it can have in core.
+ */
+const SOURCES = [
+    { source: "No Controller", index: noController, values: [0] },
+    { source: "velocity", index: noteOnVelocity, values: MIDI_VALUES },
+    { source: "key", index: noteOnKeyNum, values: MIDI_VALUES },
+    { source: "poly pressure", index: polyPressure, values: MIDI_VALUES },
+    { source: "pressure", index: channelPressure, values: MIDI_VALUES },
+    { source: "pitch wheel", index: pitchWheel, values: FINE_VALUES },
+    { source: "wheel range", index: pitchWheelRange, values: FINE_VALUES },
+    {
+        source: "depth range",
+        index: modulationDepthRange,
+        // Core rounds it to steps of 8
+        values: FINE_VALUES.filter((value) => value % 8 === 0)
+    },
+    { source: "CC 1", index: 1, isCC: true, values: MIDI_VALUES }
+] as const;
+
+const CURVES = [false, true].flatMap((isBipolar) =>
+    [false, true].flatMap((isNegative) =>
+        (["linear", "concave", "convex", "switch"] as const).map((name) => ({
+            name,
+            isBipolar,
+            isNegative
+        }))
+    )
+);
+
+interface CompareOptions {
+    readonly name: (typeof CURVES)[number]["name"];
+    readonly isBipolar: boolean;
+    readonly isNegative: boolean;
+}
+
+/**
+ * What core outputs for a standard curve, and for the custom curve made from it, which the editor
+ * gives a positive source.
  */
 function compareWithCore(
-    index: ModulatorSourceIndex,
-    curveType: ModulatorCurveType,
-    isBipolar: boolean,
-    isNegative: boolean
+    { index, values, ...rest }: (typeof SOURCES)[number],
+    { name, isBipolar, isNegative }: CompareOptions
 ) {
-    const valueCount = index === pitchWheel ? 16_384 : 128;
-    const source = new ModulatorSource(
+    const isCC = "isCC" in rest;
+    const standard = new ModulatorSource(
         index,
-        curveType,
-        false,
+        ModulatorCurveTypes[name],
+        isCC,
         isBipolar,
         isNegative
     );
-    const points = getStandardCurvePoints(source);
-    const curve = new CustomCurve(points, "");
-    const expected = readCoreTable(source, valueCount);
-    const actual = Array.from(expected, (_, value) => {
-        const y = readCoreY(curve, (value * CURVE_RANGE) / valueCount);
-        return isBipolar ? (y - CURVE_CENTER) / CURVE_CENTER : y / CURVE_RANGE;
-    });
-    return { points, expected, actual };
+    const points = getStandardCurvePoints(standard);
+    const custom = new ModulatorSource(
+        index,
+        new CustomCurve(points, ""),
+        isCC,
+        isBipolar
+    );
+    return {
+        points,
+        expected: values.map((value) => readCoreOutput(standard, value)),
+        actual: values.map((value) => readCoreOutput(custom, value))
+    };
 }
 
 describe("getStandardCurvePoints", () => {
-    it.each(
-        CURVES.flatMap((curve) => [
-            { source: "velocity", index: noteOnVelocity, ...curve },
-            { source: "pitch wheel", index: pitchWheel, ...curve }
-        ])
-    )(
-        "follows core at every value of the source: $source, $name, bipolar: $isBipolar, negative: $isNegative",
-        ({ index, name, isBipolar, isNegative }) => {
-            const { points, expected, actual } = compareWithCore(
-                index,
-                ModulatorCurveTypes[name],
-                isBipolar,
-                isNegative
-            );
-            // Few enough to edit them by hand
-            expect(points.length).toBeLessThan(50);
-            // The last entry is for No Controller, which has a test of its own
-            const differences = actual
-                .slice(0, -1)
-                .map((output, value) => Math.abs(output - expected[value]));
-            expect(Math.max(...differences)).toBeLessThan(
-                isBipolar ? 0.0035 : 0.0017
-            );
-        }
-    );
+    describe.each(SOURCES)("for $source", (source) => {
+        it.each(CURVES)(
+            "follows core: $name, bipolar: $isBipolar, negative: $isNegative",
+            (curve) => {
+                const { points, expected, actual } = compareWithCore(
+                    source,
+                    curve
+                );
+                // Few enough to edit them by hand
+                expect(points.length).toBeLessThan(50);
+                let difference = 0;
+                for (const [i, output] of actual.entries()) {
+                    difference = Math.max(
+                        difference,
+                        Math.abs(output - expected[i])
+                    );
+                }
+                expect(difference).toBeLessThan(
+                    curve.isBipolar ? 0.0035 : 0.0017
+                );
+            }
+        );
+    });
 
     it.each(CURVES)(
         "keeps No Controller at 1: $name, bipolar: $isBipolar, negative: $isNegative",
-        ({ name, isBipolar, isNegative }) => {
-            const { expected, actual } = compareWithCore(
-                noController,
-                ModulatorCurveTypes[name],
-                isBipolar,
-                isNegative
-            );
-            expect(expected.at(-1)).toBe(1);
-            expect(actual.at(-1)).toBe(1);
+        (curve) => {
+            const { expected, actual } = compareWithCore(SOURCES[0], curve);
+            expect(expected).toEqual([1]);
+            expect(actual).toEqual([1]);
         }
     );
 
@@ -94,27 +126,17 @@ describe("getStandardCurvePoints", () => {
         CURVES.filter(({ name, isBipolar }) => isBipolar && name !== "switch")
     )(
         "keeps the middle of a bipolar source at exactly 0: $name, negative: $isNegative",
-        ({ name, isBipolar, isNegative }) => {
-            const { actual } = compareWithCore(
-                noteOnVelocity,
-                ModulatorCurveTypes[name],
-                isBipolar,
-                isNegative
-            );
+        (curve) => {
+            const { actual } = compareWithCore(SOURCES[1], curve);
             expect(actual[64]).toBe(0);
         }
     );
 
-    it.each(DIRECTIONS)(
+    it.each(CURVES.filter(({ name }) => name === "linear"))(
         "is exact for a linear curve: bipolar: $isBipolar, negative: $isNegative",
-        ({ isBipolar, isNegative }) => {
-            const { expected, actual } = compareWithCore(
-                noteOnVelocity,
-                ModulatorCurveTypes.linear,
-                isBipolar,
-                isNegative
-            );
-            expect(actual.slice(0, -1)).toEqual([...expected.slice(0, -1)]);
+        (curve) => {
+            const { expected, actual } = compareWithCore(SOURCES[1], curve);
+            expect(actual).toEqual(expected);
         }
     );
 });
