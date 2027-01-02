@@ -76,6 +76,7 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
         }
 
         case "sfeDefaultModulators":
+        case "ignoredDefaultModulators":
         case "unusedCurves": {
             return [];
         }
@@ -198,6 +199,10 @@ export function BankCheck({ issues }: BankCheckProps) {
 
             case "sfeDefaultModulators": {
                 return t("bankInfo.check.sfeDefaultModulators");
+            }
+
+            case "ignoredDefaultModulators": {
+                return t("bankInfo.check.ignoredDefaultModulators");
             }
 
             case "ignoredModulator": {

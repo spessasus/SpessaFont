@@ -65,8 +65,10 @@ export const BankInfoLocale = {
             "Używa generatorów, modulatorów lub pętli SFe, które zachowuje tylko zapis SFe:",
         sfeDefaultModulators:
             "Niektóre domyślne modulatory używają generatorów lub krzywych SFe, które zachowuje tylko zapis SFe.",
+        ignoredDefaultModulators:
+            "Niektóre domyślne modulatory nic nie robią: SpessaSynth pomija ich źródło lub cel.",
         ignoredModulator:
-            "Ma modulatory, które SpessaSynth pomija (połączenie z innym modulatorem, zastrzeżony kontroler lub nieprawidłowy cel):",
+            "Ma modulatory, które SpessaSynth pomija (połączenie z innym modulatorem, zastrzeżony kontroler lub cel, którego nie można modulować):",
         showAll: "Pokaż wszystkie ({{count}})"
     }
 };

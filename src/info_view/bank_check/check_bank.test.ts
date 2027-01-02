@@ -201,6 +201,33 @@ describe("checkBank", () => {
         expect(kindsOf(session)).toContain("ignoredModulator");
     });
 
+    it("finds modulators nothing plays, and ignored default ones", () => {
+        const session = createTestSession();
+        const { bank, instruments } = session.document;
+        instruments[0].zones[0].setModulators([
+            createFrom(1, GeneratorTypes.sampleModes)
+        ]);
+        expect(kindsOf(session)).toContain("ignoredModulator");
+        expect(kindsOf(session)).not.toContain("ignoredDefaultModulators");
+        bank.defaultModulators = [
+            ...bank.defaultModulators,
+            createFrom(40, GeneratorTypes.pan)
+        ];
+        expect(kindsOf(session)).toContain("ignoredDefaultModulators");
+    });
+
+    it("does not count an ignored modulator as SFe data", () => {
+        const session = createTestSession();
+        const { presets, instruments } = session.document;
+        const { filterType } = GeneratorTypes;
+        presets[0].zones[0].setModulators([createFrom(1, filterType)]);
+        expect(session.document.bank.getSF2Losses().modulators).toBe(0);
+        expect(kindsOf(session)).toContain("ignoredModulator");
+        expect(kindsOf(session)).not.toContain("sfeOnlyData");
+        instruments[0].zones[0].setModulators([createFrom(1, filterType)]);
+        expect(kindsOf(session)).toContain("sfeOnlyData");
+    });
+
     it("reports an edited curve of a default modulator in SF2 mode", () => {
         const session = createTestSession();
         expect(kindsOf(session)).not.toContain("sfeDefaultModulators");

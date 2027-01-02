@@ -10,6 +10,7 @@ import {
     ModulatorCurveTypes,
     SPESSASYNTH_DEFAULT_MODULATORS
 } from "spessasynth_core";
+import { isIgnoredModulator } from "./ignored_modulator.ts";
 import { isSamePoints } from "../curve_editor/curve_points.ts";
 import { isResonanceCompensator } from "./resonance_compensation.ts";
 import type { ModulatorLike, SourceLike } from "./modulator_like.ts";
@@ -87,29 +88,37 @@ export function isLostSFeModulator(modulator: ModulatorLike) {
 
 /**
  * Whether a zone, or its view, sets something only an SFe save keeps. The alternating loop is
- * a value of an SF2 generator that only SFe has, like any other looping mode above 3.
+ * a value of an SF2 generator that only SFe has, like any other looping mode above 3. Ignored
+ * modulators do nothing, so losing them does not count.
  */
-export function hasZoneSFeData(zone: {
-    readonly generators: readonly {
-        readonly type: number;
-        readonly value: number;
-    }[];
-    readonly modulators: readonly ModulatorLike[];
-}) {
+export function hasZoneSFeData(
+    zone: {
+        readonly generators: readonly {
+            readonly type: number;
+            readonly value: number;
+        }[];
+        readonly modulators: readonly ModulatorLike[];
+    },
+    isPreset: boolean
+) {
     return (
         zone.generators.some(
             (g) =>
                 isSFeGenerator(g.type) ||
                 (g.type === GeneratorTypes.sampleModes &&
                     !isSF2LoopingMode(g.value))
-        ) || zone.modulators.some((m) => isLostSFeModulator(m))
+        ) ||
+        zone.modulators.some(
+            (m) => isLostSFeModulator(m) && !isIgnoredModulator(m, isPreset)
+        )
     );
 }
 
 function hasElementSFeData(element: BasicPreset | BasicInstrument) {
+    const isPreset = element instanceof BasicPreset;
     return (
-        hasZoneSFeData(element.globalZone) ||
-        element.zones.some((z) => hasZoneSFeData(z))
+        hasZoneSFeData(element.globalZone, isPreset) ||
+        element.zones.some((z) => hasZoneSFeData(z, isPreset))
     );
 }
 

@@ -55,6 +55,16 @@ const INSTRUMENT_ONLY_GENERATORS = new Set<number>([
 ]);
 
 /**
+ * Destinations that are no plain values, whose modulators SFe 4.0 ignores too (section 7.1). Core
+ * ignores them when it plays, but its SF2 writer keeps them, so `isIgnoredModulator` leaves them out.
+ */
+const UNPLAYED_DESTINATIONS = new Set<number>([
+    GeneratorTypes.overridingRootKey,
+    GeneratorTypes.exclusiveClass,
+    GeneratorTypes.sampleModes
+]);
+
+/**
  * The general controllers a modulator may use, the rest are reserved.
  */
 const GENERAL_SOURCES = new Set<number>([
@@ -92,5 +102,16 @@ export function isIgnoredModulator(modulator: ModulatorLike, isPreset = false) {
                     ? ILLEGAL_CC_DESTINATIONS.includes(s.index)
                     : !GENERAL_SOURCES.has(s.index))
         )
+    );
+}
+
+/**
+ * Whether the modulator does nothing when the bank plays: the ignored ones, and those an SF2 file
+ * keeps without any use.
+ */
+export function hasNoEffect(modulator: ModulatorLike, isPreset = false) {
+    return (
+        UNPLAYED_DESTINATIONS.has(modulator.destination) ||
+        isIgnoredModulator(modulator, isPreset)
     );
 }

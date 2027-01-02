@@ -210,8 +210,8 @@ function zoneWith(value: number) {
 
 describe("hasZoneSFeData and the looping modes", () => {
     it("counts every looping mode outside 0 to 3", () => {
-        expect(hasZoneSFeData(zoneWith(3))).toBe(false);
-        expect(hasZoneSFeData(zoneWith(4))).toBe(true);
-        expect(hasZoneSFeData(zoneWith(5))).toBe(true);
+        expect(hasZoneSFeData(zoneWith(3), false)).toBe(false);
+        expect(hasZoneSFeData(zoneWith(4), false)).toBe(true);
+        expect(hasZoneSFeData(zoneWith(5), false)).toBe(true);
     });
 });

@@ -64,8 +64,10 @@ export const BankInfoLocale = {
             "Uses SFe generators, modulators or loops, which only SFe saves keep:",
         sfeDefaultModulators:
             "Some default modulators use SFe generators or curves, which only SFe saves keep.",
+        ignoredDefaultModulators:
+            "Some default modulators do nothing: SpessaSynth ignores their source or destination.",
         ignoredModulator:
-            "Has modulators that SpessaSynth ignores (a link to another modulator, a reserved controller or an invalid destination):",
+            "Has modulators that SpessaSynth ignores (a link to another modulator, a reserved controller, or a destination that cannot be modulated):",
         showAll: "Show all {{count}}"
     }
 };

@@ -18,7 +18,7 @@ import { getLostSFeDefaultModulators } from "../../core_backend/sf2_default_modu
 import { countCurveUses } from "../../curve_editor/curve_uses.ts";
 import type { BankFormat } from "../../core_backend/bank_format.ts";
 import { isSameModulator } from "../../modulator_editing/same_modulator.ts";
-import { isIgnoredModulator } from "../../core_backend/ignored_modulator.ts";
+import { hasNoEffect } from "../../core_backend/ignored_modulator.ts";
 
 /**
  * SF2 and SF3 keep 20 bytes of a name for other players. SpessaSynth reads 20 more from the
@@ -55,6 +55,7 @@ export type BankIssue =
     | { kind: "sfeOnlyData"; target: MirrorTarget }
     | { kind: "sfeDefaultModulators" }
     | { kind: "unusedCurves" }
+    | { kind: "ignoredDefaultModulators" }
     | { kind: "ignoredModulator"; target: MirrorTarget };
 
 /**
@@ -170,13 +171,13 @@ function checkZones(
         });
     }
     const zones = [element.globalZone, ...element.zones];
-    if (!isSFe && zones.some((zone) => hasZoneSFeData(zone))) {
+    const isPreset = target.kind === "preset";
+    if (!isSFe && zones.some((zone) => hasZoneSFeData(zone, isPreset))) {
         issues.push({ kind: "sfeOnlyData", target });
     }
-    const isPreset = target.kind === "preset";
     if (
         zones.some((zone) =>
-            zone.modulators.some((m) => isIgnoredModulator(m, isPreset))
+            zone.modulators.some((m) => hasNoEffect(m, isPreset))
         )
     ) {
         issues.push({ kind: "ignoredModulator", target });
@@ -193,6 +194,9 @@ export function checkBank(views: BankViews, format: BankFormat): BankIssue[] {
     const isSFe = format === "sfe";
     const unused = findUnusedIds(views);
 
+    if (views.defaultModulators.some((m) => hasNoEffect(m))) {
+        issues.push({ kind: "ignoredDefaultModulators" });
+    }
     if (
         !isSFe &&
         getLostSFeDefaultModulators(
