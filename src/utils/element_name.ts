@@ -1,6 +1,8 @@
 /**
  * The longest name the editors let an element have, in UTF-8 bytes. An SFe file has room for no
- * more (SFe 4.0, section 5.6).
+ * more (SFe 4.0, section 5.6). SF2 mode has the same limit, though SF2 files have room for more
+ * accented letters (one byte each in Latin-1). A name then stays whole when the bank is saved as
+ * SFe later.
  */
 export const MAX_NAME_BYTES = 40;
 /**
