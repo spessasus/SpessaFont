@@ -202,40 +202,52 @@ export function useSaveBank() {
 
     /**
      * Asks about each warning in turn, then what to do with the samples few programs play in an
-     * SF3 file, and saves once all of them are answered.
+     * SF3 file, and saves once all of them are answered. The bank can change while a question is
+     * open, so each answer checks the warnings again and only new ones are asked.
      */
     const confirmAndSave = async (
         session: BankSession,
         format: SaveFormat
     ): Promise<SaveResult> => {
-        for (const warning of getWarnings(session, format)) {
-            const isConfirmed = await ask(session, warning, [
-                { label: t("yes"), value: true },
-                { label: t("no"), value: false }
-            ]);
-            if (!isConfirmed) {
+        const confirmed = new Set<string>();
+        let choice: UncommonSF3Choice | undefined;
+        for (;;) {
+            const warning = getWarnings(session, format).find(
+                (w) => !confirmed.has(w)
+            );
+            if (warning !== undefined) {
+                const isConfirmed = await ask(session, warning, [
+                    { label: t("yes"), value: true },
+                    { label: t("no"), value: false }
+                ]);
+                if (!isConfirmed) {
+                    return "canceled";
+                }
+                confirmed.add(warning);
+                continue;
+            }
+            if (choice || !session.hasUncommonSF3Samples(format)) {
+                return performSave(session, format, choice);
+            }
+            choice = await ask<UncommonSF3Choice | undefined>(
+                session,
+                t("menuBarLocale.file.uncommonSF3"),
+                [
+                    {
+                        label: t("menuBarLocale.file.keepCompressed"),
+                        value: "keep"
+                    },
+                    {
+                        label: t("menuBarLocale.file.convertTo16Bit"),
+                        value: "convert"
+                    },
+                    { label: t("contextMenu.cancel"), value: undefined }
+                ]
+            );
+            if (!choice) {
                 return "canceled";
             }
         }
-        if (!session.hasUncommonSF3Samples(format)) {
-            return performSave(session, format);
-        }
-        const choice = await ask<UncommonSF3Choice | undefined>(
-            session,
-            t("menuBarLocale.file.uncommonSF3"),
-            [
-                {
-                    label: t("menuBarLocale.file.keepCompressed"),
-                    value: "keep"
-                },
-                {
-                    label: t("menuBarLocale.file.convertTo16Bit"),
-                    value: "convert"
-                },
-                { label: t("contextMenu.cancel"), value: undefined }
-            ]
-        );
-        return choice ? performSave(session, format, choice) : "canceled";
     };
 
     return async (

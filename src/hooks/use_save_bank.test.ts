@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { AudioFiles, EmptySample } from "spessasynth_core";
+import { AudioFiles, EmptySample, GeneratorTypes } from "spessasynth_core";
+import { SetBankFormatAction } from "../core_backend/set_bank_format_action.ts";
 import { getSF2DefaultModulators } from "../core_backend/sf2_default_modulators.ts";
 import { renderHook } from "@testing-library/react";
 import toast from "react-hot-toast";
@@ -170,6 +171,55 @@ function answerLast(label: string) {
     }
     button.onClick();
 }
+
+describe("useSaveBank while the bank changes", () => {
+    it("asks about SFe data when the bank leaves SFe mode during a question", async () => {
+        const session = createTestSession();
+        session.history.do([new SetBankFormatAction("sf2", "sfe")]);
+        session.document.instruments[0].zones[0].setGenerator(
+            GeneratorTypes.delayVoice,
+            -1200
+        );
+        session.document.bank.soundBankInfo.subject = "Subject";
+        publishSetUp(session);
+        const picker = vi.fn(() => Promise.resolve(createHandle("bank.sf2")));
+        vi.stubGlobal("showSaveFilePicker", picker);
+        vi.mocked(showToastDialog).mockClear();
+        const { result } = renderHook(() => useSaveBank());
+
+        const saving = result.current(session, "auto");
+        expect(getQuestions()).toEqual(["menuBarLocale.file.warnSubject"]);
+        session.history.do([new SetBankFormatAction("sfe", "sf2")]);
+        answerLast("yes");
+        await vi.waitFor(() => {
+            expect(getQuestions()).toHaveLength(2);
+        });
+        expect(getQuestions()[1]).toBe("menuBarLocale.file.warnSFeData");
+        answerLast("no");
+        expect(await saving).toBe("canceled");
+        expect(picker).not.toHaveBeenCalled();
+    });
+
+    it("asks about each warning only once", async () => {
+        const session = createTestSession();
+        setLongCopyright(session);
+        session.document.bank.soundBankInfo.subject = "Subject";
+        vi.stubGlobal("showSaveFilePicker", () =>
+            Promise.resolve(createHandle("bank.sf2"))
+        );
+        vi.mocked(showToastDialog).mockClear();
+        const { result } = renderHook(() => useSaveBank());
+        const saving = result.current(session, "sf2");
+        answerLast("yes");
+        await vi.waitFor(() => {
+            expect(getQuestions()).toHaveLength(2);
+        });
+        answerLast("yes");
+        expect(await saving).toBe("saved");
+        expect(new Set(getQuestions()).size).toBe(2);
+        expect(getQuestions()).toHaveLength(2);
+    });
+});
 
 /**
  * A bank saved as SF3, with a 24-bit FLAC sample added since.
