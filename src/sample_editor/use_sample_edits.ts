@@ -17,13 +17,10 @@ import { useDialogs } from "../dialogs/dialogs_context.ts";
 import { getStereoBaseName } from "../utils/stereo_regex.ts";
 import { isLoopShared } from "./sample_audio.ts";
 import { fitLoopPoint } from "./loop_points.ts";
+import { cutText, MAX_STEREO_NAME_BYTES } from "../utils/element_name.ts";
 
 export const MIN_SAMPLE_RATE = 8000;
 export const MAX_SAMPLE_RATE = 192_000;
-/**
- * Sample names leave room for the "L" or "R" of a stereo pair.
- */
-const MAX_BASE_NAME_LENGTH = 39;
 
 /**
  * The suffix of a stereo half: "R" for the right sample, "L" for the left one.
@@ -89,11 +86,10 @@ export function useSampleEdits(sample: BasicSample, view: SampleView) {
         const linkedSample = sample.linkedSample;
         // A mono sample keeps its name as typed ("BELL" stays "BELL")
         if (!linkedSample) {
-            const mono = name.slice(0, MAX_BASE_NAME_LENGTH + 1);
-            apply([new EditSampleAction(sample, "name", sample.name, mono)]);
-            return mono;
+            apply([new EditSampleAction(sample, "name", sample.name, name)]);
+            return name;
         }
-        let base = name.slice(0, MAX_BASE_NAME_LENGTH);
+        let base = cutText(name, MAX_STEREO_NAME_BYTES);
         if (base.endsWith("R") || base.endsWith("L")) {
             base = base.slice(0, -1);
         }

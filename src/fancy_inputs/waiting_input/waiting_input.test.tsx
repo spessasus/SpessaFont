@@ -79,4 +79,20 @@ describe("WaitingInput", () => {
         );
         expect(container.querySelector("input")?.maxLength).toBe(12);
     });
+
+    it("limits a text to the bytes a file has for it", () => {
+        const onCommit = vi.fn((v: string) => v);
+        const { container } = render(
+            <WaitingInput<string> value={""} maxBytes={5} onCommit={onCommit} />
+        );
+        const input = container.querySelector("input");
+        if (!input) {
+            throw new Error("The input did not render.");
+        }
+        expect(input.maxLength).toBe(5);
+        fireEvent.change(input, { target: { value: "żółw" } });
+        fireEvent.blur(input);
+        // Two bytes each, so the third one does not fit
+        expect(onCommit.mock.calls).toEqual([["żó"]]);
+    });
 });

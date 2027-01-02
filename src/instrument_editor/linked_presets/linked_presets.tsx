@@ -11,7 +11,7 @@ import { useInstrumentView } from "../../hooks/use_instrument_view.ts";
 import { useBankSnapshot } from "../../hooks/use_bank_snapshot.ts";
 import { useEntityLookup } from "../../hooks/use_entity_lookup.ts";
 import { createPresetFromInstruments } from "../../menu_list/link_actions.ts";
-import { MAX_NAME_LENGTH } from "../../utils/element_name.ts";
+import { MAX_NAME_BYTES } from "../../utils/element_name.ts";
 
 interface LinkedPresetsProps {
     /**
@@ -57,7 +57,7 @@ export function LinkedPresets({ instrument }: LinkedPresetsProps) {
                         ]);
                         return name;
                     }}
-                    maxLength={MAX_NAME_LENGTH}
+                    maxBytes={MAX_NAME_BYTES}
                 />
             </div>
             {linked.size === 0 ? (

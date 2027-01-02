@@ -18,7 +18,7 @@ import {
     findFreePatch,
     getTakenPatches
 } from "../../core_backend/free_patch.ts";
-import { MAX_NAME_LENGTH } from "../../utils/element_name.ts";
+import { MAX_NAME_BYTES } from "../../utils/element_name.ts";
 
 interface BottomBarProps {
     /**
@@ -125,7 +125,7 @@ export function BottomBar({ preset }: BottomBarProps) {
                         ]);
                         return name;
                     }}
-                    maxLength={MAX_NAME_LENGTH}
+                    maxBytes={MAX_NAME_BYTES}
                 />
             </div>
 

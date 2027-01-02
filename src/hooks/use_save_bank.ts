@@ -7,10 +7,7 @@ import { yieldToPaint } from "../utils/yield_to_paint.ts";
 import { logError } from "../utils/core_utils.ts";
 import { hasSFeOnlyData } from "../core_backend/sfe_data.ts";
 import { hasBankNumbersLostInSF2 } from "../core_backend/sf2_bank_numbers.ts";
-import {
-    hasCutInfoText,
-    hasNameOutsideLatin1
-} from "../core_backend/latin1_text.ts";
+import { hasCutInfoText } from "../core_backend/sf2_text.ts";
 import { getDLSLosses } from "../core_backend/dls_data.ts";
 import { hasOwnDefaultModulators } from "../core_backend/resonance_compensation.ts";
 
@@ -198,9 +195,6 @@ export function useSaveBank() {
                     format: FORMAT_NAMES[target]
                 })
             );
-        }
-        if (hasNameOutsideLatin1(bank, target === "sf4")) {
-            warnings.push(t("menuBarLocale.file.warnText"));
         }
         // SFe files store any length, and DLS files too
         if (

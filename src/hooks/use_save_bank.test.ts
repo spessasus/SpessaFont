@@ -64,7 +64,7 @@ function createHandle(name: string) {
 describe("useSaveBank", () => {
     it("asks once per bank, and closing the bank takes the question away", async () => {
         const session = createTestSession();
-        session.document.bank.presets[0].name = "Żaba";
+        setLongCopyright(session);
         const picker = vi.fn(() => Promise.resolve(createHandle("bank.sf2")));
         vi.stubGlobal("showSaveFilePicker", picker);
         const dismiss = vi.spyOn(toast, "dismiss");

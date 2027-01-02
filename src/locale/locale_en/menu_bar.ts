@@ -12,9 +12,6 @@ export const MenuBarLocale = {
         warnSF2:
             "This sound bank contains compressed samples. " +
             "Saving it as SF2 will result in quality loss. Are you sure you want to continue?",
-        warnText:
-            "Some names use characters outside Latin-1 (like ą, ż or 日). " +
-            "Sound bank files cannot store them in names, so they will be saved wrong. Are you sure you want to continue?",
         warnTextCut:
             "Some bank details are too long for {{format}} files and will be cut. " +
             "Letters outside Latin-1 (like ą, ż or 日) take up more room there. Are you sure you want to continue?",

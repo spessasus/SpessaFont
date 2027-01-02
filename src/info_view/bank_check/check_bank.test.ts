@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     CustomCurve,
+    type GeneratorType,
     GeneratorTypes,
     Modulator,
     ModulatorSource,
@@ -35,6 +36,12 @@ function kindsOf(session: ReturnType<typeof createTestSession>) {
     return check(session).map((issue) => issue.kind);
 }
 
+function createFrom(cc: 1 | 40, destination: GeneratorType) {
+    const source = modWheelSource();
+    source.index = cc;
+    return new Modulator(source, new ModulatorSource(), destination, 100, 0);
+}
+
 describe("checkBank", () => {
     it("finds the presets that share a patch in the test bank, and nothing else", () => {
         const session = createTestSession();
@@ -49,12 +56,11 @@ describe("checkBank", () => {
         ]);
     });
 
-    it("finds long and non-Latin-1 names, loops past the end and lone stereo halves", () => {
+    it("finds long names, loops past the end and lone stereo halves", () => {
         const session = createTestSession();
         const [left, right] = session.document.samples;
         left.name = "A very long sample name";
         session.document.presets[0].name = "x".repeat(41);
-        right.name = "Żółw";
         left.loopEnd = left.sampleLength + 10;
         // A one-sided link, as a broken file can have
         left.setLinkedSample(right, SampleTypes.leftSample);
@@ -67,7 +73,6 @@ describe("checkBank", () => {
             expect.arrayContaining([
                 "longName",
                 "cutName",
-                "nonLatin1Name",
                 "loopOutside",
                 "stereoMismatch"
             ])
@@ -139,7 +144,7 @@ describe("checkBank", () => {
         expect(kindsOf(session)).not.toContain("duplicateZone");
     });
 
-    it("finds what a save warns about: lost bank numbers, SFe data, linked modulators", () => {
+    it("finds what a save warns about: lost bank numbers, SFe data, ignored modulators", () => {
         const session = createTestSession();
         const [preset] = session.document.presets;
         preset.bankMSB = 1;
@@ -165,9 +170,35 @@ describe("checkBank", () => {
             expect.arrayContaining([
                 "bankNumberLost",
                 "sfeOnlyData",
-                "linkedModulator"
+                "ignoredModulator"
             ])
         );
+    });
+
+    it("finds the modulators core ignores", () => {
+        const session = createTestSession();
+        const [zone] = session.document.instruments[0].zones;
+        const [presetZone] = session.document.presets[0].zones;
+        const { pan, startAddrsOffset } = GeneratorTypes;
+        zone.setModulators([
+            createFrom(1, pan),
+            createFrom(1, startAddrsOffset)
+        ]);
+        presetZone.setModulators([createFrom(1, pan)]);
+        expect(kindsOf(session)).not.toContain("ignoredModulator");
+        // A preset cannot move the sample's start
+        presetZone.setModulators([createFrom(1, startAddrsOffset)]);
+        expect(check(session)).toContainEqual({
+            kind: "ignoredModulator",
+            target: {
+                kind: "preset",
+                id: getObjectId(session.document.presets[0])
+            }
+        });
+        presetZone.setModulators([]);
+        // The low byte of a controller is no source of its own
+        zone.setModulators([createFrom(40, pan)]);
+        expect(kindsOf(session)).toContain("ignoredModulator");
     });
 
     it("reports an edited curve of a default modulator in SF2 mode", () => {
@@ -180,18 +211,13 @@ describe("checkBank", () => {
         expect(kindsOf(session)).toContain("sfeDefaultModulators");
     });
 
-    it("reports the custom curves that a save changes or leaves out", () => {
+    it("reports the unused custom curves, which only SFe saves keep", () => {
         const session = createTestSession();
         const curve = new CustomCurve(STRAIGHT_LINE, "Głośność");
         session.history.do([new AddCustomCurvesAction([curve])]);
         expect(check(session)).toContainEqual({ kind: "unusedCurves" });
         session.history.do([new SetBankFormatAction("sf2", "sfe")]);
         expect(kindsOf(session)).not.toContain("unusedCurves");
-        expect(check(session)).toContainEqual({
-            kind: "nonLatin1Curve",
-            curveId: getObjectId(curve),
-            name: "Głośność"
-        });
     });
 
     it("does not report what SFe keeps in SFe mode", () => {
@@ -232,8 +258,32 @@ describe("checkBank", () => {
         ]) {
             expect(kinds).not.toContain(kind);
         }
-        // SFe cuts names at 40 characters too
+        // SFe cuts names at 40 bytes too
         expect(kinds).toContain("cutName");
+    });
+});
+
+describe("the length of names", () => {
+    it.each([
+        // One byte each in SF2, two in SFe
+        ["é".repeat(20), undefined, undefined],
+        ["é".repeat(21), "longName", "cutName"],
+        ["é".repeat(41), "cutName", "cutName"],
+        // Two bytes each in both
+        ["ż".repeat(10), undefined, undefined],
+        ["ż".repeat(11), "longName", undefined],
+        ["ż".repeat(21), "cutName", "cutName"],
+        // Three bytes each
+        ["琴".repeat(13), "longName", undefined],
+        ["琴".repeat(14), "cutName", "cutName"]
+    ])("is counted in bytes: %s", (name, inSF2, inSFe) => {
+        const session = createTestSession();
+        session.document.presets[0].name = name;
+        const findNameIssue = () =>
+            kindsOf(session).find((k) => k === "longName" || k === "cutName");
+        expect(findNameIssue()).toBe(inSF2);
+        session.history.do([new SetBankFormatAction("sf2", "sfe")]);
+        expect(findNameIssue()).toBe(inSFe);
     });
 });
 

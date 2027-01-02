@@ -12,9 +12,6 @@ export const MenuBarLocale = {
         warnSF2:
             "Ten bank dźwięków zawiera skompresowane próbki. " +
             "Zapisanie go w formacie SF2 bezpowrotnie pogorszy ich jakość. Czy na pewno chcesz kontynuować?",
-        warnText:
-            "Niektóre nazwy zawierają znaki spoza Latin-1 (np. ą, ż lub 日). " +
-            "Pliki banków dźwięków nie mogą ich przechować w nazwach, więc zostaną zapisane błędnie. Czy na pewno chcesz kontynuować?",
         warnTextCut:
             "Niektóre informacje o banku są za długie dla plików {{format}} i zostaną ucięte. " +
             "Litery spoza Latin-1 (np. ą, ż lub 日) zajmują w nich więcej miejsca. Czy na pewno chcesz kontynuować?",

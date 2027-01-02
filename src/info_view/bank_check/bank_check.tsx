@@ -9,13 +9,9 @@ import { useBankSnapshot } from "../../hooks/use_bank_snapshot.ts";
 import { useEntityLookup } from "../../hooks/use_entity_lookup.ts";
 import { removeUnusedElements } from "../../menu_bar/remove_unused_command.ts";
 import { EditSampleAction } from "../../sample_editor/edit_sample_action.ts";
-import {
-    type BankIssue,
-    EXTENDED_NAME_LENGTH,
-    getFixedLoop,
-    SF2_NAME_LENGTH
-} from "./check_bank.ts";
+import { type BankIssue, getFixedLoop, SF2_NAME_BYTES } from "./check_bank.ts";
 import { useLayout } from "../../layout/layout_context.ts";
+import { MAX_NAME_BYTES } from "../../utils/element_name.ts";
 
 type IssueKind = BankIssue["kind"];
 
@@ -54,9 +50,8 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
         case "emptyElement":
         case "longName":
         case "cutName":
-        case "nonLatin1Name":
         case "sfeOnlyData":
-        case "linkedModulator": {
+        case "ignoredModulator": {
             return [issue.target];
         }
 
@@ -80,7 +75,6 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
             ];
         }
 
-        case "nonLatin1Curve":
         case "sfeDefaultModulators":
         case "unusedCurves": {
             return [];
@@ -89,13 +83,10 @@ function getTargets(issue: BankIssue): MirrorTarget[] {
 }
 
 /**
- * An issue is one kind of problem of its elements or its curve, which makes it unique.
+ * An issue is one kind of problem of its elements, which makes it unique.
  */
 function getIssueKey(issue: BankIssue) {
-    const ids =
-        issue.kind === "nonLatin1Curve"
-            ? [issue.curveId]
-            : getTargets(issue).map((target) => target.id);
+    const ids = getTargets(issue).map((target) => target.id);
     return `${issue.kind}-${ids.join("-")}`;
 }
 
@@ -183,23 +174,13 @@ export function BankCheck({ issues }: BankCheckProps) {
 
             case "longName": {
                 return t("bankInfo.check.longName", {
-                    length: SF2_NAME_LENGTH
+                    length: SF2_NAME_BYTES
                 });
             }
 
             case "cutName": {
                 return t("bankInfo.check.cutName", {
-                    length: EXTENDED_NAME_LENGTH
-                });
-            }
-
-            case "nonLatin1Name": {
-                return t("bankInfo.check.nonLatin1Name");
-            }
-
-            case "nonLatin1Curve": {
-                return t("bankInfo.check.nonLatin1Curve", {
-                    name: issue.name
+                    length: MAX_NAME_BYTES
                 });
             }
 
@@ -219,8 +200,8 @@ export function BankCheck({ issues }: BankCheckProps) {
                 return t("bankInfo.check.sfeDefaultModulators");
             }
 
-            case "linkedModulator": {
-                return t("bankInfo.check.linkedModulator");
+            case "ignoredModulator": {
+                return t("bankInfo.check.ignoredModulator");
             }
         }
     };

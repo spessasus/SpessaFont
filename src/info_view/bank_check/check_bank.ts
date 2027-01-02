@@ -6,7 +6,8 @@ import type {
 } from "../../core_backend/entity_views.ts";
 import type { MirrorTarget } from "../../synth_host/bank_mirror.ts";
 import { findUnusedIds } from "../../core_backend/bank_maintenance.ts";
-import { isOutsideLatin1 } from "../../core_backend/latin1_text.ts";
+import { getSF2TextSize } from "../../core_backend/sf2_text.ts";
+import { getUTF8Size, MAX_NAME_BYTES } from "../../utils/element_name.ts";
 import { isBankNumberLostInSF2 } from "../../core_backend/sf2_bank_numbers.ts";
 import { findCurve } from "../../core_backend/find_curve.ts";
 import {
@@ -17,14 +18,13 @@ import { getLostSFeDefaultModulators } from "../../core_backend/sf2_default_modu
 import { countCurveUses } from "../../curve_editor/curve_uses.ts";
 import type { BankFormat } from "../../core_backend/bank_format.ts";
 import { isSameModulator } from "../../modulator_editing/same_modulator.ts";
-import { isLinkedModulator } from "../../modulator_editing/linked_modulator.ts";
+import { isIgnoredModulator } from "../../core_backend/ignored_modulator.ts";
 
 /**
- * SF2 and SF3 keep 20 characters of a name for other players. SpessaSynth reads 20 more from
- * the extra chunk that SF2, SF3 and SFe saves write, and DLS keeps the whole name.
+ * SF2 and SF3 keep 20 bytes of a name for other players. SpessaSynth reads 20 more from the
+ * extra chunk that SF2, SF3 and SFe saves write, and DLS keeps the whole name.
  */
-export const SF2_NAME_LENGTH = 20;
-export const EXTENDED_NAME_LENGTH = 40;
+export const SF2_NAME_BYTES = 20;
 
 /**
  * Something in the bank that is likely a mistake, or that a save cannot keep.
@@ -51,13 +51,11 @@ export type BankIssue =
       }
     | { kind: "longName"; target: MirrorTarget }
     | { kind: "cutName"; target: MirrorTarget }
-    | { kind: "nonLatin1Name"; target: MirrorTarget }
-    | { kind: "nonLatin1Curve"; curveId: number; name: string }
     | { kind: "bankNumberLost"; presetId: number }
     | { kind: "sfeOnlyData"; target: MirrorTarget }
     | { kind: "sfeDefaultModulators" }
     | { kind: "unusedCurves" }
-    | { kind: "linkedModulator"; target: MirrorTarget };
+    | { kind: "ignoredModulator"; target: MirrorTarget };
 
 /**
  * A zone without a range of its own plays every key or velocity.
@@ -138,18 +136,16 @@ function checkNames(
     name: string,
     isSFe: boolean
 ) {
-    if (name.length > EXTENDED_NAME_LENGTH) {
+    const size = isSFe ? getUTF8Size(name) : getSF2TextSize(name);
+    if (size > MAX_NAME_BYTES) {
         issues.push({ kind: "cutName", target });
-    } else if (!isSFe && name.length > SF2_NAME_LENGTH) {
+    } else if (!isSFe && size > SF2_NAME_BYTES) {
         issues.push({ kind: "longName", target });
-    }
-    if (isOutsideLatin1(name)) {
-        issues.push({ kind: "nonLatin1Name", target });
     }
 }
 
 /**
- * The checks a preset and an instrument share: zones, data only SFe keeps, linked modulators.
+ * The checks a preset and an instrument share: zones, data only SFe keeps, ignored modulators.
  */
 function checkZones(
     issues: BankIssue[],
@@ -177,16 +173,19 @@ function checkZones(
     if (!isSFe && zones.some((zone) => hasZoneSFeData(zone))) {
         issues.push({ kind: "sfeOnlyData", target });
     }
+    const isPreset = target.kind === "preset";
     if (
-        zones.some((zone) => zone.modulators.some((m) => isLinkedModulator(m)))
+        zones.some((zone) =>
+            zone.modulators.some((m) => isIgnoredModulator(m, isPreset))
+        )
     ) {
-        issues.push({ kind: "linkedModulator", target });
+        issues.push({ kind: "ignoredModulator", target });
     }
 }
 
 /**
  * Lists the issues of a bank, from its views. Fast enough to run on every render of the
- * overview. In SFe mode what only SFe keeps (its generators, names up to 40 characters, both
+ * overview. In SFe mode what only SFe keeps (its generators, names up to 40 bytes, both
  * bank numbers) is no issue.
  */
 export function checkBank(views: BankViews, format: BankFormat): BankIssue[] {
@@ -204,14 +203,7 @@ export function checkBank(views: BankViews, format: BankFormat): BankIssue[] {
     ) {
         issues.push({ kind: "sfeDefaultModulators" });
     }
-    if (isSFe) {
-        // Only SFe files have the names of curves
-        for (const { id, name } of views.customCurves) {
-            if (isOutsideLatin1(name)) {
-                issues.push({ kind: "nonLatin1Curve", curveId: id, name });
-            }
-        }
-    } else {
+    if (!isSFe) {
         // The elements that use the others are listed
         const uses = countCurveUses(views);
         if (

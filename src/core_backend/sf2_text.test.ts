@@ -1,47 +1,28 @@
 import { describe, expect, it } from "vitest";
-import {
-    CustomCurve,
-    SoundBankLoader,
-    type SoundBankInfoData
-} from "spessasynth_core";
+import { SoundBankLoader, type SoundBankInfoData } from "spessasynth_core";
 import { createTestSession, getMirror } from "../test_utils/bank_fixture.ts";
-import { STRAIGHT_LINE } from "../curve_editor/curve_points.ts";
-import { hasCutInfoText, hasNameOutsideLatin1 } from "./latin1_text.ts";
+import { getSF2TextSize, hasCutInfoText } from "./sf2_text.ts";
 
-describe("hasNameOutsideLatin1", () => {
-    it("accepts Latin-1 names", () => {
-        const { bank } = createTestSession().document;
-        bank.presets[0].name = "Piano à la française";
-        expect(hasNameOutsideLatin1(bank, true)).toBe(false);
-    });
+describe("names", () => {
+    // Core writes names of 40 bytes, so these fill a file's space for them
+    const names = ["Żółw-".repeat(5), "é".repeat(40), "Ã©".repeat(10), "钢琴"];
 
-    it("finds Polish and CJK text in names, and curve names only in SFe mode", () => {
-        const sample = createTestSession().document.bank;
-        sample.samples[0].name = "Próbka ąę";
-        expect(hasNameOutsideLatin1(sample, false)).toBe(true);
-
-        const curve = createTestSession().document.bank;
-        curve.customCurves.push(
-            new CustomCurve(STRAIGHT_LINE, "Krzywa wysokości")
-        );
-        expect(hasNameOutsideLatin1(curve, true)).toBe(true);
-        expect(hasNameOutsideLatin1(curve, false)).toBe(false);
-    });
-
-    it("leaves the bank info alone, which core writes as UTF-8", () => {
-        const { bank } = getMirror(createTestSession());
-        bank.soundBankInfo.comment = "钢琴";
-        expect(hasNameOutsideLatin1(bank, false)).toBe(false);
-        const loaded = SoundBankLoader.fromArrayBuffer(bank.writeSF2());
-        expect(loaded.soundBankInfo.comment).toBe("钢琴");
-    });
-
-    it("matches what core cannot write back", () => {
+    it.each(names)("come back from an SF2 file: %s", (name) => {
         // The mirror has the sample data, so it is what gets written
         const { bank } = getMirror(createTestSession());
-        bank.presets[0].name = "Żółw";
+        expect(getSF2TextSize(name)).toBeLessThanOrEqual(40);
+        bank.presets[0].name = name;
         const loaded = SoundBankLoader.fromArrayBuffer(bank.writeSF2());
-        expect(loaded.presets.some((p) => p.name === "Żółw")).toBe(false);
+        expect(loaded.presets.map((p) => p.name)).toContain(name);
+    });
+
+    it.each(names)("are cut one character later: %s", (name) => {
+        const { bank } = getMirror(createTestSession());
+        const long = name + "x".repeat(41 - getSF2TextSize(name));
+        expect(getSF2TextSize(long)).toBe(41);
+        bank.presets[0].name = long;
+        const loaded = SoundBankLoader.fromArrayBuffer(bank.writeSF2());
+        expect(loaded.presets.map((p) => p.name)).toContain(long.slice(0, -1));
     });
 });
 

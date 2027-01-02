@@ -30,8 +30,7 @@ import { useSampleAudio } from "../hooks/use_sample_audio.ts";
 import { useLayout } from "../layout/layout_context.ts";
 import { SampleSections } from "./sample_sections.tsx";
 import { LoopSection } from "./loop_section.tsx";
-
-const MAX_NAME_LENGTH = 40;
+import { MAX_NAME_BYTES } from "../utils/element_name.ts";
 
 interface SampleEditorProps {
     sample: BasicSample;
@@ -185,7 +184,7 @@ function SampleEditorPane({
         <WaitingInput
             onCommit={edits.setName}
             value={view.name}
-            maxLength={MAX_NAME_LENGTH}
+            maxBytes={MAX_NAME_BYTES}
             className={"pretty_input sample_editor_name monospaced"}
             placeholder={t("sampleLocale.sampleName")}
             aria-label={t("sampleLocale.sampleName")}

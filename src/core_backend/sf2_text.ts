@@ -1,4 +1,4 @@
-import type { BasicSoundBank, SoundBankInfoData } from "spessasynth_core";
+import type { SoundBankInfoData } from "spessasynth_core";
 
 const LATIN_1_MAX = 0xff;
 const ASCII_MAX = 0x7f;
@@ -12,41 +12,12 @@ const SF2_COMMENT_BYTES = 65_535;
  */
 const SFE_ENGINE = "SFe 4";
 
-export function isOutsideLatin1(text: string | undefined) {
-    if (text === undefined) {
-        return false;
-    }
-    for (const char of text) {
-        const code = char.codePointAt(0);
-        if (code !== undefined && code > LATIN_1_MAX) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /**
- * Whether a name uses characters outside Latin-1 (Polish letters, CJK). spessasynth_core
- * writes names as one byte per character, so these come back wrong in SF2, SF3, SFe and DLS
- * files (CORE_WISHLIST.md, item 3). Bank info texts are UTF-8 where needed, so they are fine.
- */
-export function hasNameOutsideLatin1(bank: BasicSoundBank, isSFe: boolean) {
-    const names = [
-        ...bank.presets.map((p) => p.name),
-        ...bank.instruments.map((i) => i.name),
-        ...bank.samples.map((s) => s.name),
-        // The other formats have no custom curves
-        ...(isSFe ? bank.customCurves.map((c) => c.name) : [])
-    ];
-    return names.some((text) => isOutsideLatin1(text));
-}
-
-/**
- * The size core's SF2 writer gives a text: Latin-1 with a byte per character when the bytes
+ * The bytes a text takes in an SF2 or SF3 file, as core's writer stores it: Latin-1 with a byte per character when the bytes
  * read back as the same text, and UTF-8 otherwise. Its reader tries UTF-8 first, so Latin-1
  * bytes that happen to form UTF-8 are written as UTF-8.
  */
-function getSF2TextSize(text: string) {
+export function getSF2TextSize(text: string) {
     const codes = Array.from(text, (char) => char.codePointAt(0) ?? 0);
     if (codes.every((code) => code <= ASCII_MAX)) {
         return text.length;

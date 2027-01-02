@@ -3,7 +3,7 @@ import { WaitingInput } from "../fancy_inputs/waiting_input/waiting_input.tsx";
 import { useBankEditor } from "../bank_editor/bank_editor_context.ts";
 import type { CustomCurveView } from "../core_backend/entity_views.ts";
 import { getFreeCurveName } from "./make_curve.ts";
-import { MAX_NAME_LENGTH } from "../utils/element_name.ts";
+import { MAX_NAME_BYTES } from "../utils/element_name.ts";
 import "./curve_details.css";
 import "./curve_details_phone.css";
 
@@ -51,7 +51,7 @@ export function CurveDetails({
                 className="pretty_input monospaced"
                 aria-label={t("curveEditorLocale.name")}
                 placeholder={t("modulatorLocale.curves.unnamed")}
-                maxLength={MAX_NAME_LENGTH}
+                maxBytes={MAX_NAME_BYTES}
                 value={curve.name}
                 onCommit={rename}
             />

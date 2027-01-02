@@ -1,5 +1,6 @@
 import type { InputHTMLAttributes } from "react";
 import { useRef, useState } from "react";
+import { cutText } from "../../utils/element_name.ts";
 import { parseTypedNumber } from "./parse_typed_number.ts";
 
 interface WaitingInputProps<T extends string | number> extends Omit<
@@ -12,6 +13,10 @@ interface WaitingInputProps<T extends string | number> extends Omit<
      */
     onCommit: (v: T) => T;
     suffix?: string;
+    /**
+     * The most UTF-8 bytes a text can have, for the names a file has limited room for.
+     */
+    maxBytes?: number;
 }
 
 /**
@@ -26,7 +31,9 @@ export function WaitingInput<T extends string | number>({
     suffix = "",
     max,
     min,
-    maxLength,
+    maxBytes,
+    // No character is shorter than a byte
+    maxLength = maxBytes,
     ...attributes
 }: WaitingInputProps<T>) {
     const [draft, setDraft] = useState<string | null>(null);
@@ -47,7 +54,11 @@ export function WaitingInput<T extends string | number>({
             // T is number here, TypeScript cannot narrow a type parameter from a value
             return Math.min(Math.max(number, minValue), maxValue) as T;
         }
-        return (maxLength === undefined ? text : text.slice(0, maxLength)) as T;
+        const limited =
+            maxLength === undefined ? text : text.slice(0, maxLength);
+        return (
+            maxBytes === undefined ? limited : cutText(limited, maxBytes)
+        ) as T;
     };
 
     const commit = (text: string) => {

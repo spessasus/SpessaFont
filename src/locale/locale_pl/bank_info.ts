@@ -55,12 +55,9 @@ export const BankInfoLocale = {
         stereoRate: "Para stereo o różnych częstotliwościach próbkowania:",
         stereoLength: "Para stereo o różnych długościach:",
         longName:
-            "Dłuższa niż {{length}} znaków. Odtwarzacze inne niż SpessaSynth pokazują w plikach SF2 i SF3 tylko pierwsze {{length}}:",
+            "Dłuższa niż {{length}} bajtów (litery takie jak ż lub 日 zajmują co najmniej dwa). Odtwarzacze inne niż SpessaSynth pokazują w plikach SF2 i SF3 tylko pierwsze {{length}}:",
         cutName:
-            "Dłuższa niż {{length}} znaków, zapis SF2, SF3 i SFe ją skraca (DLS zachowuje całą nazwę):",
-        nonLatin1Name: "Ma znaki, których zapisane pliki nie zachowają:",
-        nonLatin1Curve:
-            "Krzywa {{name}} ma znaki, których zapisane pliki nie zachowają.",
+            "Dłuższa niż {{length}} bajtów (litery takie jak é, ż lub 日 zajmują co najmniej dwa), zapis SF2, SF3 i SFe ją skraca (DLS zachowuje całą nazwę):",
         unusedCurves:
             "Nic nie używa części własnych krzywych, które zachowuje tylko zapis SFe.",
         bankNumberLost: "Ma numery banku, które zapis SF2 lub SF3 zmieni:",
@@ -68,8 +65,8 @@ export const BankInfoLocale = {
             "Używa generatorów, modulatorów lub pętli SFe, które zachowuje tylko zapis SFe:",
         sfeDefaultModulators:
             "Niektóre domyślne modulatory używają generatorów lub krzywych SFe, które zachowuje tylko zapis SFe.",
-        linkedModulator:
-            "Ma połączone modulatory, których SpessaSynth nie odtwarza, a zapis je psuje:",
+        ignoredModulator:
+            "Ma modulatory, które SpessaSynth pomija (połączenie z innym modulatorem, zastrzeżony kontroler lub nieprawidłowy cel):",
         showAll: "Pokaż wszystkie ({{count}})"
     }
 };

@@ -54,12 +54,9 @@ export const BankInfoLocale = {
         stereoRate: "A stereo pair with different sample rates:",
         stereoLength: "A stereo pair with different lengths:",
         longName:
-            "Longer than {{length}} characters. Players other than SpessaSynth show only the first {{length}} in SF2 and SF3 files:",
+            "Longer than {{length}} bytes (letters like ż or 日 take two or more). Players other than SpessaSynth show only the first {{length}} in SF2 and SF3 files:",
         cutName:
-            "Longer than {{length}} characters, which SF2, SF3 and SFe saves cut (DLS keeps the whole name):",
-        nonLatin1Name: "Has characters that saved files cannot keep:",
-        nonLatin1Curve:
-            "The curve {{name}} has characters that saved files cannot keep.",
+            "Longer than {{length}} bytes (letters like é, ż or 日 take two or more), which SF2, SF3 and SFe saves cut (DLS keeps the whole name):",
         unusedCurves:
             "Nothing uses some of the custom curves, which only SFe saves keep.",
         bankNumberLost: "Has bank numbers that an SF2 or SF3 save changes:",
@@ -67,8 +64,8 @@ export const BankInfoLocale = {
             "Uses SFe generators, modulators or loops, which only SFe saves keep:",
         sfeDefaultModulators:
             "Some default modulators use SFe generators or curves, which only SFe saves keep.",
-        linkedModulator:
-            "Has linked modulators, which SpessaSynth does not play and a save breaks:",
+        ignoredModulator:
+            "Has modulators that SpessaSynth ignores (a link to another modulator, a reserved controller or an invalid destination):",
         showAll: "Show all {{count}}"
     }
 };

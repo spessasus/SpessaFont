@@ -3,14 +3,12 @@ import {
     GeneratorTypes,
     ModulatorControllerSources
 } from "spessasynth_core";
-import type { ModulatorView } from "../core_backend/entity_views.ts";
 
 /*
- * spessasynth_core does not support SF2.04 linked modulators (see CORE_WISHLIST.md). It loads
- * the sending modulator with an invalid destination (-1), which plays nothing and is saved as
- * 0xFFFF, so the link is gone after a save. The receiving one keeps the "link" source, which
- * core reads as a constant 1, so it applies its full amount all the time. The editor names both
- * as not supported and the bank check lists them, instead of showing them as working.
+ * SFe 4.0 reserves the SF2.04 linked modulators and ignores them (section 7.4). spessasynth_core
+ * loads the sending modulator with an invalid destination (-1), like one with a reserved controller
+ * as a source (CC 33 to 63), so the link is gone after a save. The editor names both ends as not
+ * supported and the bank check lists them (`isIgnoredModulator`).
  */
 
 export function isLinkSource(source: {
@@ -22,15 +20,4 @@ export function isLinkSource(source: {
 
 export function isLinkDestination(destination: GeneratorType) {
     return destination === GeneratorTypes.invalid;
-}
-
-/**
- * Whether the modulator sends to or receives from another one, which core does not play.
- */
-export function isLinkedModulator(mod: ModulatorView) {
-    return (
-        isLinkDestination(mod.destination) ||
-        isLinkSource(mod.primarySource) ||
-        isLinkSource(mod.secondarySource)
-    );
 }
