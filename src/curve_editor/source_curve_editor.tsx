@@ -8,7 +8,7 @@ import type {
 } from "../core_backend/entity_views.ts";
 import { findCurve } from "../core_backend/find_curve.ts";
 import { type CurvePoint, fillEnds, reverseInput } from "./curve_points.ts";
-import { getStandardCurvePoints } from "./curve_tools.ts";
+import { getStandardCurvePoints } from "./standard_curve.ts";
 import { useCurveUses } from "./use_curve_uses.ts";
 import { makeCurve } from "./make_curve.ts";
 import { EditCustomCurveAction } from "./edit_custom_curve_action.ts";
@@ -64,14 +64,14 @@ export function SourceCurveEditor({
     const { t } = useTranslation();
     const { session, apply } = useBankEditor();
     const uses = useCurveUses(session);
-    const { isBipolar, isNegative, curveType } = source;
+    const { isBipolar, isNegative } = source;
     const curve = findCurve(customCurves, source.curveId);
     const useCount = (curve && uses.get(curve.id)) ?? 0;
 
     // A negative source reads a custom curve from the end to the start, and is drawn that way
     let points: readonly CurvePoint[];
     if (!curve) {
-        points = getStandardCurvePoints(curveType, isBipolar, isNegative);
+        points = getStandardCurvePoints(source);
     } else if (isNegative) {
         points = reverseInput(fillEnds(curve.points));
     } else {

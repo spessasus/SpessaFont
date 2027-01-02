@@ -14,9 +14,9 @@ import {
 export type CurveSnap = "off" | "values" | "grid";
 
 /**
- * The MIDI values with a vertical grid line.
+ * The inputs with a vertical grid line.
  */
-export const GRID_INPUTS = [0, 16, 32, 48, 64, 80, 96, 112, 127] as const;
+export const GRID_INPUTS = [0, 16, 32, 48, 64, 80, 96, 112, 128] as const;
 const GRID_XS = GRID_INPUTS.map((input) => inputToX(input));
 /**
  * The distance between two horizontal grid lines.

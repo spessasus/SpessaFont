@@ -22,8 +22,16 @@ export const STRAIGHT_LINE: readonly CurvePoint[] = [
     { x: CURVE_RANGE, y: CURVE_RANGE }
 ];
 
-const CENTER_INPUT = 64;
-const MAX_INPUT = 127;
+/**
+ * The input at the end of the curve. The MIDI values stop one before it, at 127, and only a
+ * reversed source or No Controller gets there (SFe 4.0, section 7.2.1).
+ */
+export const END_INPUT = 128;
+const INPUT_WIDTH = CURVE_RANGE / END_INPUT;
+/**
+ * Where the highest MIDI value is.
+ */
+export const LAST_MIDI_X = 127 * INPUT_WIDTH;
 /**
  * With this many decimals, every point has an input and an output of its own.
  */
@@ -81,29 +89,17 @@ function shorten(value: number, isSame: (shortened: number) => boolean) {
 }
 
 /**
- * The x of a MIDI value from 0 to 127, which may have decimals. The upper half is stretched, so
- * that both 64 and 127 are exact (SFe 4.0, section 7.2).
+ * The x of an input from 0 to 128, a MIDI value which may have decimals.
  */
 export function inputToX(input: number) {
-    const x =
-        input <= CENTER_INPUT
-            ? (input * CURVE_CENTER) / CENTER_INPUT
-            : CURVE_CENTER +
-              (CURVE_CENTER * (input - CENTER_INPUT)) /
-                  (MAX_INPUT - CENTER_INPUT);
-    return clampToRange(Math.round(x));
+    return clampToRange(Math.round(input * INPUT_WIDTH));
 }
 
 /**
- * The MIDI value of an x, the opposite of `inputToX`.
+ * The input of an x, the opposite of `inputToX`.
  */
 export function xToInput(x: number) {
-    const input =
-        x <= CURVE_CENTER
-            ? (x * CENTER_INPUT) / CURVE_CENTER
-            : CENTER_INPUT +
-              ((x - CURVE_CENTER) * (MAX_INPUT - CENTER_INPUT)) / CURVE_CENTER;
-    return shorten(input, (shortened) => inputToX(shortened) === x);
+    return shorten(x / INPUT_WIDTH, (shortened) => inputToX(shortened) === x);
 }
 
 /**

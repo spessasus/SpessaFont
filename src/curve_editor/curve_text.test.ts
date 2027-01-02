@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     CURVE_RANGE,
     inputToX,
+    LAST_MIDI_X,
     MAX_CURVE_POINTS,
     outputToY
 } from "./curve_points.ts";
@@ -14,15 +15,15 @@ describe("formatCurveText", () => {
             { x: inputToX(100), y: CURVE_RANGE / 4 },
             { x: CURVE_RANGE, y: 0 }
         ];
-        expect(formatCurveText(points, false)).toBe("0\t100\n100\t25\n127\t0");
+        expect(formatCurveText(points, false)).toBe("0\t100\n100\t25\n128\t0");
         expect(formatCurveText(points, true)).toBe(
-            "0\t100\n100\t-50\n127\t-100"
+            "0\t100\n100\t-50\n128\t-100"
         );
     });
 });
 
 /**
- * A curve from 0% at 0 over the point to 100% at 127.
+ * A curve from 0% at 0 over the point to 100% at 128.
  */
 const withPoint = (input: number, output: number) => ({
     kind: "points",
@@ -45,13 +46,13 @@ describe("parseCurveText", () => {
         ["a semicolon and decimal commas", "64,5; 30,5"],
         ["a tab and a percent sign", "64.5\t30.5 %"]
     ])("reads a line with %s", (_, line) => {
-        expect(parseCurveText(`0 0\n${line}\n127 100`, false)).toEqual(
+        expect(parseCurveText(`0 0\n${line}\n128 100`, false)).toEqual(
             withPoint(64.5, 30.5)
         );
     });
 
     it("reads whole numbers with a comma between them as two numbers", () => {
-        expect(parseCurveText("0,0\n64,50\n127,100", false)).toEqual(
+        expect(parseCurveText("0,0\n64,50\n128,100", false)).toEqual(
             withPoint(64, 50)
         );
     });
@@ -59,16 +60,16 @@ describe("parseCurveText", () => {
     it("reads Windows line ends and skips empty lines", () => {
         expect(
             parseCurveText(
-                "\r\n0\t0\r\n\r\n64\t50\r\n \t\r\n127\t100\r\n",
+                "\r\n0\t0\r\n\r\n64\t50\r\n \t\r\n128\t100\r\n",
                 false
             )
         ).toEqual(withPoint(64, 50));
     });
 
     it.each([
-        ["up", "0 0\n64 10\n64 90\n127 0"],
-        ["down", "127 0\n64 90\n64 10\n0 0"],
-        ["in no order", "64 10\n64 90\n0 0\n127 0"]
+        ["up", "0 0\n64 10\n64 90\n128 0"],
+        ["down", "128 0\n64 90\n64 10\n0 0"],
+        ["in no order", "64 10\n64 90\n0 0\n128 0"]
     ])("sorts points that go %s and keeps the step", (_, text) => {
         expect(parseCurveText(text, false)).toEqual({
             kind: "points",
@@ -93,6 +94,17 @@ describe("parseCurveText", () => {
         });
     });
 
+    it("takes data up to the highest MIDI value and keeps the last output after it", () => {
+        expect(parseCurveText("0 0\n127 100", false)).toEqual({
+            kind: "points",
+            points: [
+                { x: 0, y: 0 },
+                { x: LAST_MIDI_X, y: CURVE_RANGE },
+                { x: CURVE_RANGE, y: CURVE_RANGE }
+            ]
+        });
+    });
+
     it.each([
         ["words", "velocity\toutput"],
         ["one number", "64"],
@@ -101,7 +113,7 @@ describe("parseCurveText", () => {
         ["three numbers and commas", "64,50,5"],
         ["three numbers, commas and a decimal point", "64.5,50,5"],
         ["four numbers and commas", "64,50,5,20"],
-        ["a MIDI value above 127", "128 50"],
+        ["an input above 128", "128.5 50"],
         ["a negative MIDI value", "-1 50"],
         ["an output above 100%", "64 100.5"],
         ["a negative output", "64 -1"]
@@ -113,7 +125,7 @@ describe("parseCurveText", () => {
     });
 
     it("reads negative outputs down to -100% for a bipolar source", () => {
-        expect(parseCurveText("0 -100\n127 +100", true)).toEqual({
+        expect(parseCurveText("0 -100\n128 +100", true)).toEqual({
             kind: "points",
             points: [
                 { x: 0, y: 0 },

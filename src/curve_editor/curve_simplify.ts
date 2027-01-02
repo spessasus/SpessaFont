@@ -1,6 +1,12 @@
 import type { CurvePoint } from "./curve_points.ts";
 
 /**
+ * The points a shape does not need within this tolerance (0.15% of the graph) are left out, so it
+ * stays easy to edit by hand.
+ */
+export const SHAPE_TOLERANCE = 25;
+
+/**
  * How much the curve's output changes at the point with a line between two others instead.
  */
 function getOutputChange(p: CurvePoint, a: CurvePoint, b: CurvePoint) {

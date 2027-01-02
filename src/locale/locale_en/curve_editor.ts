@@ -86,10 +86,10 @@ export const CurveEditorLocale = {
     text: {
         button: "Edit as text…",
         title: "Curve as text",
-        hint: "One point per line: the input from 0 to 127, then the output from {{lowest}} to 100%. You can copy the text to another curve or paste two columns from a spreadsheet.",
+        hint: "One point per line: the input from 0 to 128 (127 is the highest MIDI value), then the output from {{lowest}} to 100%. You can copy the text to another curve or paste two columns from a spreadsheet.",
         points: "Points",
         badLine:
-            "Line {{line}} is not an input from 0 to 127 and an output from {{lowest}} to 100.",
+            "Line {{line}} is not an input from 0 to 128 and an output from {{lowest}} to 100.",
         tooFew: "A curve needs at least two points.",
         tooMany: "That is more points than a curve can have."
     },

@@ -1,5 +1,6 @@
 import {
     type CurvePoint,
+    END_INPUT,
     fillEnds,
     inputToX,
     MAX_CURVE_POINTS,
@@ -70,7 +71,7 @@ export function parseCurveText(
         if (
             !match ||
             input < 0 ||
-            input > 127 ||
+            input > END_INPUT ||
             output < lowestOutput ||
             output > 100
         ) {

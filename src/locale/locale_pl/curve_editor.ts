@@ -93,10 +93,10 @@ export const CurveEditorLocale = {
     text: {
         button: "Edytuj jako tekst…",
         title: "Krzywa jako tekst",
-        hint: "Jeden punkt w wierszu: wejście od 0 do 127, potem wyjście od {{lowest}} do 100%. Tekst można skopiować do innej krzywej albo wkleić dwie kolumny z arkusza.",
+        hint: "Jeden punkt w wierszu: wejście od 0 do 128 (najwyższa wartość MIDI to 127), potem wyjście od {{lowest}} do 100%. Tekst można skopiować do innej krzywej albo wkleić dwie kolumny z arkusza.",
         points: "Punkty",
         badLine:
-            "Wiersz {{line}} nie zawiera wejścia od 0 do 127 i wyjścia od {{lowest}} do 100.",
+            "Wiersz {{line}} nie zawiera wejścia od 0 do 128 i wyjścia od {{lowest}} do 100.",
         tooFew: "Krzywa potrzebuje co najmniej dwóch punktów.",
         tooMany: "To więcej punktów, niż może mieć krzywa."
     },

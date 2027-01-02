@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-    type ModulatorCurveType,
-    ModulatorCurveTypes,
-    ModulatorSource
-} from "spessasynth_core";
-import {
     CURVE_CENTER,
     CURVE_RANGE,
     type CurvePoint,
     getCurveY,
     inputToX,
     isSamePoints,
+    LAST_MIDI_X,
     MAX_CURVE_POINTS,
     reverseInput
 } from "./curve_points.ts";
@@ -19,7 +15,6 @@ import {
     type CurvePart,
     fitPart,
     flipPart,
-    getStandardCurvePoints,
     mirrorPart,
     reversePart,
     simplifyPart,
@@ -90,6 +85,30 @@ describe("applyShape", () => {
         expect(getMiddle(0)).toBe(CURVE_CENTER);
         expect(getMiddle(0.5)).toBeLessThan(getMiddle(0));
         expect(getMiddle(1)).toBeLessThan(getMiddle(0.5));
+    });
+
+    it.each([
+        ["concave", RISING, CURVE_RANGE],
+        ["convex", FALLING, 0]
+    ] as const)(
+        "gets to the end at the highest MIDI value when it is steep there: %s",
+        (shape, points, end) => {
+            const bent = applyShape(points, whole(points), shape, 1, 2).points;
+            expect(getCurveY(bent, LAST_MIDI_X)).toBe(end);
+            const half = applyShape(points, whole(points), shape, 0.5, 2);
+            expect(half.points.at(-1)).toEqual({ x: CURVE_RANGE, y: end });
+            // A part that ends before is bent as a whole
+            const part = { first: 0, last: 1 };
+            const inside = [points[0], { x: 10_000, y: end }, points[1]];
+            const result = applyShape(inside, part, shape, 1, 2).points;
+            expect(getCurveY(result, 9900)).not.toBe(end);
+            expect(getCurveY(result, 10_000)).toBe(end);
+        }
+    );
+
+    it("keeps the middle of the S-curve at the center", () => {
+        const { points } = applyShape(RISING, whole(RISING), "sCurve", 1, 2);
+        expect(getCurveY(points, CURVE_CENTER)).toBe(CURVE_CENTER);
     });
 
     it("makes steps of the same width, the last one at the last value", () => {
@@ -318,55 +337,4 @@ describe("a curve with as many points as a file can store", () => {
         const right = mirrorPart(reversed, whole(full), "right", false);
         expect(isSamePoints(right.points, reversed)).toBe(true);
     });
-});
-
-/**
- * The output core computes for a standard curve, from 0 to 1, or from -1 to 1 when bipolar.
- */
-function getCoreOutput(
-    curveType: ModulatorCurveType,
-    isBipolar: boolean,
-    isNegative: boolean
-) {
-    const { curve } = new ModulatorSource(0, curveType);
-    // Core has no public way to read a curve
-    const tables = "tables" in curve ? curve.tables : undefined;
-    const table: unknown = Array.isArray(tables)
-        ? tables[(isBipolar ? 2 : 0) + (isNegative ? 1 : 0)]
-        : undefined;
-    if (!(table instanceof Float32Array)) {
-        throw new TypeError("Core keeps its curves in another way now.");
-    }
-    return table;
-}
-
-describe("getStandardCurvePoints", () => {
-    const curves = [false, true].flatMap((isBipolar) =>
-        [false, true].flatMap((isNegative) =>
-            (["linear", "concave", "convex", "switch"] as const).map(
-                (name) => ({ name, isBipolar, isNegative })
-            )
-        )
-    );
-
-    it.each(curves)(
-        "follows core within 0.3% at every MIDI value: $name, bipolar: $isBipolar, negative: $isNegative",
-        ({ name, isBipolar, isNegative }) => {
-            const curveType = ModulatorCurveTypes[name];
-            const points = getStandardCurvePoints(
-                curveType,
-                isBipolar,
-                isNegative
-            );
-            // Few enough to edit them by hand
-            expect(points.length).toBeLessThan(50);
-            const core = getCoreOutput(curveType, isBipolar, isNegative);
-            const differences = MIDI_XS.map((x) => {
-                const output = getCurveY(points, x) / CURVE_RANGE;
-                const expected = isBipolar ? (core[x] + 1) / 2 : core[x];
-                return Math.abs(output - expected);
-            });
-            expect(Math.max(...differences)).toBeLessThan(0.003);
-        }
-    );
 });

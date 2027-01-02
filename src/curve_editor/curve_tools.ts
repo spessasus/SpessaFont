@@ -1,17 +1,19 @@
-import { type ModulatorCurveType, ModulatorCurveTypes } from "spessasynth_core";
-import { getCurveValue } from "../modulator_editing/curve_picker/curve_shape.ts";
 import {
     clampToRange,
     concave,
     convex,
-    CURVE_CENTER,
     CURVE_RANGE,
     type CurvePoint,
     getCurveY,
     inputToX,
+    LAST_MIDI_X,
     MAX_CURVE_POINTS
 } from "./curve_points.ts";
-import { getDistance, simplifyPoints } from "./curve_simplify.ts";
+import {
+    getDistance,
+    SHAPE_TOLERANCE,
+    simplifyPoints
+} from "./curve_simplify.ts";
 
 /**
  * The points a tool changes, from the first to the last index.
@@ -33,11 +35,6 @@ export type CurveShape = "linear" | "concave" | "convex" | "sCurve" | "steps";
 
 const MIDI_XS = Array.from({ length: 128 }, (_, input) => inputToX(input));
 /**
- * The points a shape does not need within this tolerance (0.15% of the graph) are left out, so it
- * stays easy to edit by hand.
- */
-const SHAPE_TOLERANCE = 25;
-/**
  * Smoothing averages about this share of the part around each place.
  */
 const SMOOTH_SAMPLES = 256;
@@ -45,31 +42,16 @@ const SMOOTH_RADIUS = 12;
 
 const sCurve = (v: number) => (v < 0.5 ? 4 * v ** 3 : 1 - 4 * (1 - v) ** 3);
 
-const SHAPE_FUNCTIONS = {
-    linear: (v: number) => v,
-    concave,
-    convex,
-    sCurve
-} as const satisfies Record<
-    Exclude<CurveShape, "steps">,
-    (v: number) => number
->;
-
 /**
- * The fewest points that follow a function from 0 to 1, stretched over an input range. They are
- * at whole MIDI values, as most sources have no others and the numbers stay easy to read.
+ * The fewest points that follow a function over an input range. They are at whole MIDI values, as
+ * most sources have no others and the numbers stay easy to read.
  */
-function samplePoints(
-    from: number,
-    to: number,
-    getY: (position: number) => number
-) {
+function samplePoints(from: number, to: number, getY: (x: number) => number) {
     const xs = [from, ...MIDI_XS.filter((x) => x > from && x < to), to];
-    const points = xs.map((x, i) => {
-        const position = to === from ? i : (x - from) / (to - from);
-        const y = Math.round(getY(position));
-        return { x, y: clampToRange(y) };
-    });
+    const points = xs.map((x) => ({
+        x,
+        y: clampToRange(Math.round(getY(x)))
+    }));
     return simplifyPoints(points, SHAPE_TOLERANCE);
 }
 
@@ -137,16 +119,42 @@ export function applyShape(
         return replacePart(points, part, steps);
     }
 
-    const bend = SHAPE_FUNCTIONS[shape];
+    // Concave and convex are steep at one end. MIDI values stop before the end of the input, so
+    // the shape gets there at the last one, or it would miss much of its range
+    const steepEnd =
+        to.x === CURVE_RANGE && from.x < LAST_MIDI_X ? LAST_MIDI_X : to.x;
     const low = Math.min(start, end);
     const height = Math.abs(end - start);
+    // A falling curve is mirrored, so concave sags and convex bulges either way
+    const getPosition = (x: number, endX: number) => {
+        const position = Math.min(1, (x - from.x) / (endX - from.x));
+        return end >= start ? position : 1 - position;
+    };
+    const getBent = (x: number, v: number) => {
+        switch (shape) {
+            case "linear": {
+                return v;
+            }
+
+            case "sCurve": {
+                return sCurve(v);
+            }
+
+            case "concave": {
+                return concave(getPosition(x, steepEnd));
+            }
+
+            case "convex": {
+                return convex(getPosition(x, steepEnd));
+            }
+        }
+    };
     return replacePart(
         points,
         part,
-        samplePoints(from.x, to.x, (position) => {
-            // A falling curve is mirrored, so concave sags and convex bulges either way
-            const v = end >= start ? position : 1 - position;
-            return low + height * (v + (bend(v) - v) * amount);
+        samplePoints(from.x, to.x, (x) => {
+            const v = getPosition(x, to.x);
+            return low + height * (v + (getBent(x, v) - v) * amount);
         })
     );
 }
@@ -327,49 +335,4 @@ export function simplifyPart(
         part,
         simplifyPoints(getPart(points, part), tolerance)
     );
-}
-
-/**
- * A standard curve as points, for a positive source.
- */
-export function getStandardCurvePoints(
-    curveType: ModulatorCurveType,
-    isBipolar: boolean,
-    isNegative: boolean
-) {
-    const [start, end] = isNegative ? [CURVE_RANGE, 0] : [0, CURVE_RANGE];
-    switch (curveType) {
-        case ModulatorCurveTypes.concave:
-        case ModulatorCurveTypes.convex: {
-            const curve = {
-                curveType,
-                bipolar: isBipolar,
-                positive: !isNegative
-            };
-            return samplePoints(0, CURVE_RANGE, (position) => {
-                const value = getCurveValue(curve, position);
-                return isBipolar
-                    ? CURVE_CENTER * (1 + value)
-                    : CURVE_RANGE * value;
-            });
-        }
-
-        case ModulatorCurveTypes.switch: {
-            // The center is already on, and the negative direction is the exact opposite
-            return [
-                { x: 0, y: start },
-                { x: CURVE_CENTER, y: start },
-                { x: CURVE_CENTER, y: end },
-                { x: CURVE_RANGE, y: end }
-            ];
-        }
-
-        // Linear, and a source that lost its custom curve
-        default: {
-            return [
-                { x: 0, y: start },
-                { x: CURVE_RANGE, y: end }
-            ];
-        }
-    }
 }

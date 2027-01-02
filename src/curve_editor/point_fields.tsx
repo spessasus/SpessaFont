@@ -3,6 +3,7 @@ import { useLayout } from "../layout/layout_context.ts";
 import { WaitingInput } from "../fancy_inputs/waiting_input/waiting_input.tsx";
 import {
     type CurvePoint,
+    END_INPUT,
     inputToX,
     outputToY,
     xToInput,
@@ -88,7 +89,7 @@ export function PointFields({
             // The ends stay at the ends of the input
             disabled={isEnd}
             min={0}
-            max={127}
+            max={END_INPUT}
             value={xToInput(x)}
             onCommit={(value) => {
                 onMove({ x: inputToX(value) - x, y: 0 }, false);

@@ -4,15 +4,18 @@ import {
     clampToRange,
     CURVE_RANGE,
     type CurvePoint,
+    END_INPUT,
     fillEnds,
     getCurveY,
     inputToX,
+    LAST_MIDI_X,
     MAX_CURVE_POINTS,
     outputToY,
     reverseInput,
     xToInput,
     yToOutput
 } from "./curve_points.ts";
+import { readCoreY } from "../test_utils/core_curve.ts";
 import { addPoint, deletePoints, movePoints } from "./curve_edit.ts";
 import { applyStroke, extendStroke, startStroke } from "./curve_stroke.ts";
 import { formatCurveText, parseCurveText } from "./curve_text.ts";
@@ -50,8 +53,8 @@ describe("MIDI values and percent", () => {
         }
     );
 
-    it("shows whole MIDI values and percent without decimals", () => {
-        const inputs = Array.from({ length: 128 }, (_, i) => i);
+    it("shows whole inputs and percent without decimals", () => {
+        const inputs = Array.from({ length: END_INPUT + 1 }, (_, i) => i);
         expect(inputs.map((input) => xToInput(inputToX(input)))).toEqual(
             inputs
         );
@@ -62,10 +65,17 @@ describe("MIDI values and percent", () => {
     });
 
     it("puts a MIDI value where the bank format does", () => {
-        const inputs = [0, 1, 64, 65, 126, 127];
+        const inputs = [0, 1, 64, 65, 126, 127, END_INPUT];
         expect(inputs.map((input) => inputToX(input))).toEqual([
-            0, 128, 8192, 8322, 16_254, 16_384
+            0,
+            128,
+            8192,
+            8320,
+            16_128,
+            LAST_MIDI_X,
+            CURVE_RANGE
         ]);
+        expect(LAST_MIDI_X).toBe(16_256);
     });
 });
 
@@ -96,15 +106,6 @@ describe("fillEnds", () => {
         expect(fillEnds(points).length).toBeLessThanOrEqual(MAX_CURVE_POINTS);
     });
 });
-
-/**
- * Reads a curve the way the synthesizer does.
- */
-class SynthCurve extends CustomCurve {
-    public getSynthY(x: number) {
-        return this.evaluate(x / CURVE_RANGE, false) * CURVE_RANGE;
-    }
-}
 
 function expectValidCurve(points: readonly CurvePoint[]) {
     // It throws for points a file can't store
@@ -173,10 +174,13 @@ describe("random curves", () => {
             // A file can leave out the ends
             const all = randomCurve();
             const points = all.length > 3 ? all.slice(1, -1) : all;
-            const curve = new SynthCurve(points, "");
+            const curve = new CustomCurve(points, "");
             const places = [0, CURVE_RANGE, random(CURVE_RANGE)];
             for (const x of [...places, ...points.map((p) => p.x)]) {
-                expect(getCurveY(points, x)).toBeCloseTo(curve.getSynthY(x), 2);
+                expect(getCurveY(points, x)).toBeCloseTo(
+                    readCoreY(curve, x),
+                    2
+                );
             }
         }
     });
