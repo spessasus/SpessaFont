@@ -8,6 +8,12 @@ import {
 } from "./import_sample.ts";
 import { readWavRootKey } from "./wav_file.ts";
 import { createRawWav } from "../test_utils/raw_wav.ts";
+import {
+    create24BitFLAC,
+    createMonoFLAC,
+    createStereoFLAC
+} from "../test_utils/test_flac.ts";
+import { getSampleData } from "../core_backend/sample_data.ts";
 
 /**
  * 1000 frames: silence, then a sine wave.
@@ -245,6 +251,68 @@ describe("decodeImportedAudio", () => {
                 channelCount: 1
             });
         }
+    });
+});
+
+/**
+ * Decodes the stereo FLAC file with a browser that gives its audio at this rate.
+ */
+const decodeStereoFLAC = (sampleRate: number) =>
+    decodeImportedAudio(
+        {
+            decodeAudioData: () =>
+                Promise.resolve({
+                    numberOfChannels: 2,
+                    sampleRate,
+                    length: 40,
+                    getChannelData: () => new Float32Array(40)
+                })
+        },
+        createStereoFLAC().buffer,
+        PLAIN_IMPORT
+    );
+
+describe("FLAC import", () => {
+    it("reads a mono file with core, at its own rate", async () => {
+        const decoded = await decodeImportedAudio(
+            NO_BROWSER,
+            createMonoFLAC().buffer,
+            PLAIN_IMPORT
+        );
+        expect(decoded).toMatchObject({
+            sampleRate: 22_050,
+            format: "flac",
+            loop: { loopStart: 0, loopEnd: 40 },
+            channelCount: 1
+        });
+        expect(decoded.channels[0][0]).toBeCloseTo(-20_000 / 32_768, 6);
+    });
+
+    it("stores a mono file as it is", async () => {
+        for (const bytes of [createMonoFLAC(), create24BitFLAC()]) {
+            const { samples, failed } = await createSamplesImportActions(
+                NO_BROWSER,
+                [new File([bytes], "Ramp.flac")]
+            );
+            expect(failed).toEqual([]);
+            expect(samples[0].sampleLength).toBe(40);
+            expect(getSampleData(samples[0])).toEqual({
+                kind: "raw",
+                data: bytes,
+                length: 40
+            });
+        }
+    });
+
+    it("has the browser decode a stereo file and keeps its bit depth when the rate is the same", async () => {
+        expect(await decodeStereoFLAC(22_050)).toMatchObject({
+            format: "flac",
+            file: undefined,
+            channelCount: 2
+        });
+        expect(await decodeStereoFLAC(48_000)).toMatchObject({
+            format: "audio"
+        });
     });
 });
 

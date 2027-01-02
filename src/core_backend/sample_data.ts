@@ -6,6 +6,7 @@ import {
     type WaveFormat,
     type WaveWriteFormat
 } from "spessasynth_core";
+import { readFLACInfo } from "../utils/flac_info.ts";
 
 /**
  * A sample's data as the editor and the host pass it around: the data as a file stores it
@@ -22,12 +23,13 @@ export type SampleData =
 
 /**
  * How a sample stores its audio, as core's `AudioFiles.getFormat` tells it: the PCM formats are
- * 16-bit points or a mono WAV file that core plays (A-law too). "vorbis" is an Ogg Vorbis
- * stream, and "other" is data core cannot play (FLAC, ADPCM, a stereo WAV file, a broken file),
+ * 16-bit points or a mono WAV file that core plays (A-law too). "flac" is a FLAC stream of up to 16
+ * bits and "flac24" one of 24, which core does not tell apart. "vorbis" is an Ogg Vorbis
+ * stream, and "other" is data core cannot play (ADPCM, a stereo WAV file, a broken file),
  * which plays as silence. "audio" is new audio (an edited Vorbis sample, an imported MP3) with no
  * format of its own: SFe files store it as 32-bit floats, the other formats as 16-bit.
  */
-export type SampleFormat = AudioFileFormat | "audio";
+export type SampleFormat = AudioFileFormat | "flac24" | "audio";
 
 const RESOLUTION: Record<WaveWriteFormat, number> = {
     u8: 1,
@@ -122,14 +124,27 @@ export function setLengthWithoutData(sample: BasicSample, length: number) {
  * How the data stores its audio, read from its headers the way core tells what it can play.
  */
 export function getSampleFormat(data: SampleData): SampleFormat {
-    return data.kind === "audio" ? "audio" : AudioFiles.getFormat(data.data);
+    if (data.kind === "audio") {
+        return "audio";
+    }
+    const format = AudioFiles.getFormat(data.data);
+    return format === "flac" && data.data instanceof Uint8Array
+        ? getFLACFormat(readFLACInfo(data.data)?.bitDepth)
+        : format;
+}
+
+/**
+ * The format of a FLAC stream with this bit depth.
+ */
+export function getFLACFormat(bitDepth = 16): "flac" | "flac24" {
+    return bitDepth > 16 ? "flac24" : "flac";
 }
 
 /**
  * Whether samples of this format count as compressed: Vorbis, and data core cannot play. An SF2
  * file stores them as 16-bit audio or as silence, so an "auto" save writes SF3 for them. Core's
- * `AudioFiles.isCompressed` counts A-law too, but its points fit in 16 bits, so an SF2 file keeps
- * all of it and it counts as PCM here.
+ * `AudioFiles.isCompressed` counts A-law and FLAC too, but an SF2 file keeps all of their points up to
+ * 16 bits, so they count as PCM here.
  */
 export function isCompressedFormat(
     format: SampleFormat | undefined
@@ -139,12 +154,18 @@ export function isCompressedFormat(
 
 /**
  * The closest format core writes, as it writes the formats it only reads: A-law as 16-bit, and
- * 32-bit integers and 64-bit floats as 32-bit floats.
+ * 32-bit integers and 64-bit floats as 32-bit floats. It has no FLAC encoder, so FLAC becomes PCM of
+ * the same bit depth.
  */
-function getWrittenFormat(format: WaveFormat) {
+function getWrittenFormat(format: WaveFormat | "flac" | "flac24") {
     switch (format) {
-        case "alaw": {
+        case "alaw":
+        case "flac": {
             return "s16le";
+        }
+
+        case "flac24": {
+            return "s24le";
         }
 
         case "s32le":
@@ -160,15 +181,17 @@ function getWrittenFormat(format: WaveFormat) {
 
 /**
  * Whether an edit of a sample in this format loses what goes past full scale. Whole numbers have
- * no room above it, floats keep it. Edits of A-law are stored as 16-bit, and edits of 32-bit
- * integers as 32-bit floats (see `encodeSampleData`).
+ * no room above it, floats keep it. Edits of A-law are stored as 16-bit, edits of FLAC as PCM and
+ * edits of 32-bit integers as 32-bit floats (see `encodeSampleData`).
  */
 export function isClippedFormat(format: SampleFormat) {
     return (
         format === "u8" ||
         format === "s16le" ||
         format === "s24le" ||
-        format === "alaw"
+        format === "alaw" ||
+        format === "flac" ||
+        format === "flac24"
     );
 }
 
@@ -179,6 +202,7 @@ export function isClippedFormat(format: SampleFormat) {
 export function isOver16BitFormat(format: SampleFormat | undefined) {
     return (
         format === "s24le" ||
+        format === "flac24" ||
         format === "s32le" ||
         format === "f32le" ||
         format === "f64le"
@@ -187,7 +211,7 @@ export function isOver16BitFormat(format: SampleFormat | undefined) {
 
 /**
  * Stores audio in a format: 16-bit points, or a mono WAV file for the other PCM formats. A format
- * core only reads becomes the closest one it writes (A-law 16-bit points). The rest becomes new
+ * core only reads becomes the closest one it writes (A-law and FLAC). The rest becomes new
  * audio, as an edited Vorbis stream is not encoded again.
  * @param audio the audio, which new audio keeps as its array
  * @param format the format to store it in

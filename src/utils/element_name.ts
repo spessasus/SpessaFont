@@ -1,12 +1,32 @@
 /**
- * The longest name the editors let an element have.
+ * The longest name the editors let an element have, in UTF-8 bytes. An SFe file has room for no
+ * more (SFe 4.0, section 5.6).
  */
-export const MAX_NAME_LENGTH = 40;
+export const MAX_NAME_BYTES = 40;
+/**
+ * The same for a stereo sample without its "L" or "R".
+ */
+export const MAX_STEREO_NAME_BYTES = MAX_NAME_BYTES - 1;
 
 /**
  * How much of a name stays before the number, the same as core's cloner keeps.
  */
-const MAX_BASE_LENGTH = 37;
+const MAX_BASE_BYTES = 37;
+
+export function getUTF8Size(text: string) {
+    return new TextEncoder().encode(text).length;
+}
+
+/**
+ * The start of the text that fits in this many UTF-8 bytes, without half a character at the end.
+ */
+export function cutText(text: string, maxBytes: number) {
+    const { read } = new TextEncoder().encodeInto(
+        text,
+        new Uint8Array(maxBytes)
+    );
+    return text.slice(0, read);
+}
 
 /**
  * The name itself when it is free, or else the name with the first free number (`Name-1`),
@@ -22,7 +42,7 @@ export function getFreeName(
     if (!isTaken(name)) {
         return name;
     }
-    const base = name.slice(0, MAX_BASE_LENGTH);
+    const base = cutText(name, MAX_BASE_BYTES);
     let count = 1;
     while (isTaken(`${base}-${count}`)) {
         count++;

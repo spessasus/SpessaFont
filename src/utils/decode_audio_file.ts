@@ -1,17 +1,5 @@
 import { logWarn } from "./core_utils.ts";
-
-/**
- * The sample rate a FLAC file stores its audio at, from its STREAMINFO block (20 bits at byte 18).
- */
-function readFLACSampleRate(file: ArrayBuffer) {
-    const bytes = new Uint8Array(file);
-    const isFLAC =
-        bytes.length > 21 &&
-        String.fromCodePoint(...bytes.subarray(0, 4)) === "fLaC";
-    return isFLAC
-        ? (bytes[18] << 12) | (bytes[19] << 4) | (bytes[20] >> 4)
-        : undefined;
-}
+import { readFLACInfo } from "./flac_info.ts";
 
 /**
  * Something that decodes audio files, a live context in the app or a stand-in in tests.
@@ -37,7 +25,7 @@ export async function decodeAudioFile(
     fallback: AudioDecoder,
     data: ArrayBuffer
 ) {
-    const rate = readFLACSampleRate(data);
+    const rate = readFLACInfo(new Uint8Array(data))?.sampleRate;
     if (rate !== undefined && typeof OfflineAudioContext !== "undefined") {
         try {
             // Decoding takes the buffer, a copy keeps it for the fallback

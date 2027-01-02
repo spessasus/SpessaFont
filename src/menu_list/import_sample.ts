@@ -10,8 +10,12 @@ import { logError, logWarn } from "../utils/core_utils.ts";
 import { isWavFile, readWavRootKey } from "./wav_file.ts";
 import {
     encodeSampleData,
+    getFLACFormat,
+    getSampleFormat,
+    type SampleData,
     setSampleData
 } from "../core_backend/sample_data.ts";
+import { type FLACInfo, readFLACInfo } from "../utils/flac_info.ts";
 import {
     type AudioDecoder,
     decodeAudioFile
@@ -23,12 +27,11 @@ import {
     shiftLoop
 } from "../sample_editor/trim_audio.ts";
 import type { SavedSettingsType } from "../settings/save_load/settings_typedef.ts";
-import { getFreeName } from "../utils/element_name.ts";
-
-/**
- * Sample names leave room for the "L" or "R" of a stereo pair.
- */
-const MAX_BASE_NAME_LENGTH = 39;
+import {
+    cutText,
+    getFreeName,
+    MAX_STEREO_NAME_BYTES
+} from "../utils/element_name.ts";
 
 /**
  * What to do with the audio of an imported file, from the settings.
@@ -90,9 +93,41 @@ export function prepareImportedAudio(
 }
 
 /**
- * Decodes all channels of an audio file. spessasynth_core reads a WAV file in a format it knows
- * exactly, at its own rate and with its loop and format. The browser decodes the rest as new
- * audio, without a loop.
+ * Reads a mono FLAC file with spessasynth_core, which an SFe bank can store as it is, or gives
+ * undefined when core cannot decode it or the file does not say how long it is.
+ */
+function readMonoFLAC(buffer: ArrayBuffer, { sampleRate, length }: FLACInfo) {
+    const file: SampleData = {
+        kind: "raw",
+        data: new Uint8Array(buffer),
+        length
+    };
+    const format = getSampleFormat(file);
+    if (
+        length === 0 ||
+        sampleRate === 0 ||
+        (format !== "flac" && format !== "flac24")
+    ) {
+        return;
+    }
+    const sample = new EmptySample();
+    setSampleData(sample, file);
+    try {
+        const channels = [sample.getAudioData()];
+        return { channels, sampleRate, format, fileLoop: undefined, file };
+    } catch (error) {
+        logWarn(
+            "Core cannot read the FLAC file, decoding it in the browser.",
+            error
+        );
+        return;
+    }
+}
+
+/**
+ * Decodes all channels of an audio file. spessasynth_core reads a WAV file in a format it knows and
+ * a mono FLAC file exactly, at its own rate and with its loop and format. The browser decodes the
+ * rest without a loop, as new audio unless it is FLAC, which keeps its bit depth.
  */
 async function decodeAudio(context: AudioDecoder, buffer: ArrayBuffer) {
     if (isWavFile(new DataView(buffer))) {
@@ -116,13 +151,24 @@ async function decodeAudio(context: AudioDecoder, buffer: ArrayBuffer) {
             );
         }
     }
+    const flac = readFLACInfo(new Uint8Array(buffer));
+    const mono =
+        flac?.channelCount === 1 ? readMonoFLAC(buffer, flac) : undefined;
+    if (mono) {
+        return mono;
+    }
     const audioBuffer = await decodeAudioFile(context, buffer);
+    // At another rate the points are not the ones of the file
+    const isExact =
+        flac !== undefined &&
+        flac.bitDepth <= 24 &&
+        flac.sampleRate === audioBuffer.sampleRate;
     return {
         channels: Array.from({ length: audioBuffer.numberOfChannels }, (_, i) =>
             audioBuffer.getChannelData(i)
         ),
         sampleRate: audioBuffer.sampleRate,
-        format: "audio" as const,
+        format: isExact ? getFLACFormat(flac.bitDepth) : ("audio" as const),
         fileLoop: undefined
     };
 }
@@ -130,7 +176,8 @@ async function decodeAudio(context: AudioDecoder, buffer: ArrayBuffer) {
 /**
  * Decodes an audio file, keeps the loop of a WAV file and applies the import options.
  * Only the first two channels are kept, `channelCount` tells how many the file has.
- * `format` is how to store the audio: a WAV file's own format, or new audio for other files.
+ * `format` is how to store the audio: a WAV or FLAC file's own format, or new audio for other files.
+ * `file` is the data to store instead when the file can stay as it is (mono FLAC).
  * Throws when the file cannot be decoded.
  */
 export async function decodeImportedAudio(
@@ -151,6 +198,10 @@ export async function decodeImportedAudio(
         loop,
         sampleRate,
         format,
+        file:
+            "file" in decoded && channels[0] === decoded.channels[0]
+                ? decoded.file
+                : undefined,
         channelCount: decoded.channels.length
     };
 }
@@ -170,15 +221,18 @@ async function decodeSampleFile(
     const buffer = await file.arrayBuffer();
     // Read first, decoding takes the buffer
     const wavKey = readWavRootKey(buffer);
-    const { channels, loop, sampleRate, format } = await decodeImportedAudio(
-        context,
-        buffer,
-        options
-    );
+    const {
+        channels,
+        loop,
+        sampleRate,
+        format,
+        file: storedFile
+    } = await decodeImportedAudio(context, buffer, options);
     const dotIndex = file.name.lastIndexOf(".");
-    const fileName = (
-        dotIndex === -1 ? file.name : file.name.slice(0, dotIndex)
-    ).slice(0, MAX_BASE_NAME_LENGTH);
+    const fileName = cutText(
+        dotIndex === -1 ? file.name : file.name.slice(0, dotIndex),
+        MAX_STEREO_NAME_BYTES
+    );
     const isStereo = channels.length > 1;
     const baseName = getFreeName(fileName, (name) =>
         isStereo ? isTaken(name + "L") || isTaken(name + "R") : isTaken(name)
@@ -189,7 +243,10 @@ async function decodeSampleFile(
         const sample = new EmptySample();
         sample.name = name;
         sample.sampleRate = sampleRate;
-        setSampleData(sample, encodeSampleData(data, format, sampleRate));
+        setSampleData(
+            sample,
+            storedFile ?? encodeSampleData(data, format, sampleRate)
+        );
         sample.loopStart = loop.loopStart;
         sample.loopEnd = loop.loopEnd;
         if (nameKey !== undefined) {

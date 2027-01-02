@@ -71,7 +71,7 @@ export class BankSession implements SampleDataSource {
      */
     public readonly opened: Promise<undefined>;
     /**
-     * Samples whose data core cannot play (FLAC, a stereo WAV file), which play as silence.
+     * Samples whose data core cannot play (a stereo WAV file, a broken one), which play as silence.
      */
     public readonly undecodableSampleCount: number;
 

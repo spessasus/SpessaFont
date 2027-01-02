@@ -1,3 +1,4 @@
+import { create24BitFLAC, createMonoFLAC } from "../test_utils/test_flac.ts";
 import { describe, expect, it } from "vitest";
 import {
     AudioFiles,
@@ -88,6 +89,38 @@ describe("getSampleFormat", () => {
             expect(getSampleFormat(raw(data))).toBe("other");
             expect(() => decodeInCore(data)).toThrow();
         }
+    });
+});
+
+describe("FLAC", () => {
+    it("tells 24-bit streams from the ones that fit in 16 bits", () => {
+        const mono = createMonoFLAC();
+        const fine = create24BitFLAC();
+        expect(getSampleFormat(raw(mono))).toBe("flac");
+        expect(getSampleFormat(raw(fine))).toBe("flac24");
+        expect(decodeInCore(mono)).toHaveLength(4);
+        expect(decodeInCore(fine)).toHaveLength(4);
+    });
+
+    it("counts as PCM of its bit depth", () => {
+        for (const format of ["flac", "flac24"] as const) {
+            expect(isCompressedFormat(format)).toBe(false);
+            expect(isClippedFormat(format)).toBe(true);
+        }
+        expect(isOver16BitFormat("flac")).toBe(false);
+        expect(isOver16BitFormat("flac24")).toBe(true);
+    });
+
+    it("becomes PCM when it is edited or exported", () => {
+        const audio = new Float32Array([0, 0.5]);
+        expect(getSampleFormat(encodeSampleData(audio, "flac", 44_100))).toBe(
+            "s16le"
+        );
+        expect(getSampleFormat(encodeSampleData(audio, "flac24", 44_100))).toBe(
+            "s24le"
+        );
+        expect(getWavExportFormat(["flac"])).toBe("s16le");
+        expect(getWavExportFormat(["flac", "flac24"])).toBe("s24le");
     });
 });
 

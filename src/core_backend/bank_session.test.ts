@@ -215,7 +215,7 @@ describe("ConvertSamplesAction", () => {
     it("turns data core cannot decode into one silent point on an SF2 save, as the file has it", async () => {
         const session = createTestSession();
         const sample = session.document.samples[0];
-        // Data that is neither an Ogg Vorbis stream nor a WAV file, like FLAC
+        // Data that is neither an Ogg Vorbis stream nor a WAV or FLAC file
         sample.setRawData(new Uint8Array(64).fill(7), 64);
         sample.loopStart = 10;
         sample.loopEnd = 50;
@@ -766,7 +766,7 @@ describe("DLS saves", () => {
 
 describe("loading", () => {
     it("counts the samples core cannot play", async () => {
-        // Data that is neither an Ogg Vorbis stream nor a WAV file, like FLAC. SFe files
+        // Data that is neither an Ogg Vorbis stream nor a WAV or FLAC file. SFe files
         // keep such data as it is
         const bank = getMirror(createTestSession()).bank;
         bank.samples[0].setRawData(new Uint8Array(64).fill(7), 64);
