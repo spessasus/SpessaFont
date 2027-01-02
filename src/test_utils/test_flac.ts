@@ -23,6 +23,14 @@ export const create24BitFLAC = () =>
     );
 
 /**
+ * 40 points of silence, mono, 16-bit at 22050 Hz.
+ */
+export const createSilentFLAC = () =>
+    decode(
+        "ZkxhQ4AAACIAKAAoAAAMAAAMBWIg8AAAACi798YHeWKnwoEU29EL6UfN//hmCAAnOgAAADJi"
+    );
+
+/**
  * Stereo, 16-bit at 22050 Hz.
  */
 export const createStereoFLAC = () =>

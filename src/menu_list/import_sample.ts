@@ -1,8 +1,10 @@
 import {
     AudioFiles,
     type BasicSample,
+    BasicSoundBank,
     EmptySample,
-    SampleTypes
+    SampleTypes,
+    SoundBankLoader
 } from "spessasynth_core";
 import { CreateSampleAction } from "./create_actions/create_sample_action.ts";
 import { getRootKeyFromName } from "../utils/root_key_from_name.ts";
@@ -16,7 +18,11 @@ import {
     type SampleFormat,
     setSampleData
 } from "../core_backend/sample_data.ts";
-import { type FLACInfo, readFLACInfo } from "../utils/flac_info.ts";
+import {
+    clearFLACLength,
+    type FLACInfo,
+    readFLACInfo
+} from "../utils/flac_info.ts";
 import {
     type AudioDecoder,
     decodeAudioFile
@@ -94,15 +100,31 @@ export function prepareImportedAudio(
 }
 
 /**
+ * The number of points core really decodes from a mono FLAC file. Core stops at a damaged frame or
+ * the end of a cut file and fills the rest of the header's length with silence. It only counts
+ * the points of a stream without a length, and only when it loads a bank, so we load one.
+ */
+function getDecodedFLACLength(file: Uint8Array, sampleRate: number) {
+    const stream = file.slice();
+    clearFLACLength(stream);
+    const sample = new EmptySample();
+    sample.name = "FLAC";
+    sample.sampleRate = sampleRate;
+    sample.setRawData(stream, 1);
+    const bank = new BasicSoundBank();
+    bank.addSamples([sample]);
+    const loaded = SoundBankLoader.fromArrayBuffer(bank.writeSF3());
+    return loaded.samples[0].sampleLength;
+}
+
+/**
  * Reads a mono FLAC file with spessasynth_core, which an SFe bank can store as it is, or gives
- * undefined when core cannot decode it or the file does not say how long it is.
+ * undefined when core cannot decode it or the file does not say how long it is. A damaged file gives
+ * the audio before the damage, to store as PCM, as its stream no longer has the length it says.
  */
 function readMonoFLAC(buffer: ArrayBuffer, { sampleRate, length }: FLACInfo) {
-    const file: SampleData = {
-        kind: "raw",
-        data: new Uint8Array(buffer),
-        length
-    };
+    const data = new Uint8Array(buffer);
+    const file: SampleData = { kind: "raw", data, length };
     const format = getSampleFormat(file);
     if (
         length === 0 ||
@@ -114,8 +136,23 @@ function readMonoFLAC(buffer: ArrayBuffer, { sampleRate, length }: FLACInfo) {
     const sample = new EmptySample();
     setSampleData(sample, file);
     try {
-        const channels = [sample.getAudioData()];
-        return { channels, sampleRate, format, fileLoop: undefined, file };
+        const audio = sample.getAudioData();
+        const decoded = { sampleRate, format, fileLoop: undefined };
+        // The missing part is silent, so only a file that ends in silence needs the slow check
+        if (audio.at(-1) === 0) {
+            const decodedLength = getDecodedFLACLength(data, sampleRate);
+            if (decodedLength < length) {
+                logWarn(
+                    `The FLAC file is damaged, using ${decodedLength} of its ${length} points.`
+                );
+                return {
+                    ...decoded,
+                    channels: [audio.slice(0, decodedLength)],
+                    file: undefined
+                };
+            }
+        }
+        return { ...decoded, channels: [audio], file };
     } catch (error) {
         logWarn(
             "Core cannot read the FLAC file, decoding it in the browser.",
@@ -208,7 +245,7 @@ export interface ImportedAudio {
 /**
  * Decodes an audio file, keeps the loop of a WAV file and applies the import options.
  * Each channel comes with the data to store: PCM of the file's own format for a WAV or FLAC file,
- * the file itself for mono FLAC that was not cut, and new audio for other files.
+ * the file itself for mono FLAC that is whole and was not cut, and new audio for other files.
  * Throws when the file cannot be decoded.
  */
 export async function decodeImportedAudio(

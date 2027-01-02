@@ -11,6 +11,7 @@ import { createRawWav } from "../test_utils/raw_wav.ts";
 import {
     create24BitFLAC,
     createMonoFLAC,
+    createSilentFLAC,
     createStereoFLAC
 } from "../test_utils/test_flac.ts";
 import { getSampleData } from "../core_backend/sample_data.ts";
@@ -302,6 +303,37 @@ describe("FLAC import", () => {
                 length: 40
             });
         }
+    });
+
+    it("leaves out the silence core adds to a damaged file", async () => {
+        const bytes = createMonoFLAC();
+        // The stream only has 40 of these 100 points
+        bytes[25] = 100;
+        const { samples, failed } = await createSamplesImportActions(
+            NO_BROWSER,
+            [new File([bytes], "Cut.flac")]
+        );
+        expect(failed).toEqual([]);
+        const [sample] = samples;
+        expect(sample).toMatchObject({
+            sampleLength: 40,
+            loopStart: 0,
+            loopEnd: 40
+        });
+        expect(getSampleData(sample)?.data).toBeInstanceOf(Int16Array);
+        expect(sample.getAudioData().at(-1)).toBeCloseTo(19_000 / 32_768, 4);
+    });
+
+    it("keeps a whole file that ends in silence", async () => {
+        const bytes = createSilentFLAC();
+        const { samples } = await createSamplesImportActions(NO_BROWSER, [
+            new File([bytes], "Silence.flac")
+        ]);
+        expect(getSampleData(samples[0])).toEqual({
+            kind: "raw",
+            data: bytes,
+            length: 40
+        });
     });
 
     it("has the browser decode a stereo file and keeps its bit depth when the rate is the same", async () => {

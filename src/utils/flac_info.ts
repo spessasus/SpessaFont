@@ -34,3 +34,12 @@ export function readFLACInfo(bytes: Uint8Array): FLACInfo | undefined {
         length: (format & 0x0f) * 2 ** 32 + view.getUint32(STREAMINFO_START + 4)
     };
 }
+
+/**
+ * Sets the length of a FLAC file to 0, which means unknown.
+ */
+export function clearFLACLength(bytes: Uint8Array) {
+    // The bit depth is in the upper half of the first byte
+    bytes[STREAMINFO_START + 3] &= 0xf0;
+    bytes.fill(0, STREAMINFO_START + 4, STREAMINFO_START + 8);
+}
