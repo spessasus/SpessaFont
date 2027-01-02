@@ -99,7 +99,7 @@ function createSession() {
 
 function addCurve(session: BankSession, name: string) {
     const curve = new CustomCurve(STRAIGHT_LINE, name);
-    session.document.bank.addCustomCurves(curve);
+    session.document.bank.addCustomCurves([curve]);
     return curve;
 }
 

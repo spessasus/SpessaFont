@@ -1,11 +1,8 @@
-import { SpessaSynthCoreUtils } from "spessasynth_core";
-
-const consoleColors = SpessaSynthCoreUtils.ConsoleColors;
-export { consoleColors };
+import { ConsoleColors } from "spessasynth_core";
 
 // The text goes through %s, so a % in a file name cannot use up the details after it
 export function logInfo(text: string) {
-    console.info("%c%s", consoleColors.info, text);
+    console.info("%c%s", ConsoleColors.info, text);
 }
 
 /**
@@ -13,7 +10,7 @@ export function logInfo(text: string) {
  * so objects stay inspectable and errors keep their stack trace.
  */
 export function logWarn(text: string, ...details: unknown[]) {
-    console.warn("%c%s", consoleColors.warn, text, ...details);
+    console.warn("%c%s", ConsoleColors.warn, text, ...details);
 }
 
 /**
@@ -21,5 +18,5 @@ export function logWarn(text: string, ...details: unknown[]) {
  * so objects stay inspectable and errors keep their stack trace.
  */
 export function logError(text: string, ...details: unknown[]) {
-    console.error("%c%s", consoleColors.unrecognized, text, ...details);
+    console.error("%c%s", ConsoleColors.unrecognized, text, ...details);
 }

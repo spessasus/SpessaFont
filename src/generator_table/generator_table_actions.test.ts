@@ -298,7 +298,7 @@ describe("ReplaceZoneChildAction", () => {
         const newRight = new EmptySample();
         newLeft.setLinkedSample(newRight, SampleTypes.leftSample);
         left.setLinkedSample(right, SampleTypes.leftSample);
-        session.document.bank.addSamples(newLeft, newRight);
+        session.document.bank.addSamples([newLeft, newRight]);
         const leftZone = instrument.createZone(left);
         const rightZone = instrument.createZone(right);
         publishSetUp(session);

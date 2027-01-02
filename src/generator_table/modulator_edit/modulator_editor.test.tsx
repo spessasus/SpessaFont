@@ -73,7 +73,7 @@ function renderEditor(
         )
     ]);
     if (secondAmount !== undefined) {
-        instrument.globalZone.addModulators(
+        instrument.globalZone.addModulators([
             new Modulator(
                 new ModulatorSource(MIDIControllers.modulationWheel, 0, true),
                 new ModulatorSource(),
@@ -81,7 +81,7 @@ function renderEditor(
                 secondAmount,
                 0
             )
-        );
+        ]);
     }
     publishSetUp(session);
     const tree = (

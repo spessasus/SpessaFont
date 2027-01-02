@@ -38,7 +38,7 @@ function curveModulator(primary: CustomCurve, secondary?: CustomCurve) {
 
 function addCurves(session: BankSession, names: readonly string[]) {
     const curves = names.map((name) => new CustomCurve(POINTS, name));
-    session.document.bank.addCustomCurves(...curves);
+    session.document.bank.addCustomCurves(curves);
     publishSetUp(session);
     return curves;
 }

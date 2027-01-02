@@ -56,7 +56,7 @@ describe("SyncResonanceTwinsAction", () => {
             [resonanceModulator()],
             true
         );
-        preset.globalZone.addModulators(twin);
+        preset.globalZone.addModulators([twin]);
         publishSetUp(session);
 
         expectRoundTrip(session, [

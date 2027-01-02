@@ -101,7 +101,7 @@ describe("SynthHost with the history", () => {
         preset.name = "Program 5";
         preset.program = 5;
         preset.createZone(bank.instruments[0]);
-        bank.addPresets(preset);
+        bank.addPresets([preset]);
 
         publishSetUp(session);
         processor.programChange(3, 5);
@@ -173,6 +173,29 @@ describe("SynthHost with the history", () => {
 
         expect(refresh).not.toHaveBeenCalled();
         expect(clear).not.toHaveBeenCalled();
+    });
+});
+
+describe("SynthHost settings", () => {
+    it("gives the keyboard's channel the velocity settings, and no other one", () => {
+        const { client, host } = createTestHost();
+        client.send({
+            type: "settings",
+            settings: {
+                ...getHostSettings(DEFAULT_SETTINGS),
+                velocitySenseDepth: 100,
+                velocitySenseOffset: 20
+            }
+        });
+        const { midiChannels } = host.processor;
+        expect(
+            midiChannels[KEYBOARD_TARGET_CHANNEL].midiParameters
+        ).toMatchObject({ velocitySenseDepth: 100, velocitySenseOffset: 20 });
+        for (const [i, channel] of midiChannels.entries()) {
+            if (i !== KEYBOARD_TARGET_CHANNEL) {
+                expect(channel.midiParameters.velocitySenseDepth).toBe(64);
+            }
+        }
     });
 });
 

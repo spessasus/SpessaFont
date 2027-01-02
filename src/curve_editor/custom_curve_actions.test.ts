@@ -54,7 +54,7 @@ function curveModulator(curve: CustomCurve) {
 function addSharedCurve(session: BankSession) {
     const { bank, instruments, presets } = session.document;
     const curve = new CustomCurve(POINTS, "Shared");
-    bank.addCustomCurves(curve);
+    bank.addCustomCurves([curve]);
     instruments[0].globalZone.setModulators([curveModulator(curve)]);
     instruments[1].zones[1].setModulators([curveModulator(curve)]);
     presets[0].zones[0].setModulators([curveModulator(curve)]);
@@ -65,7 +65,7 @@ function addSharedCurve(session: BankSession) {
 
 function addUnusedCurves(session: BankSession, names: readonly string[]) {
     const curves = names.map((name) => new CustomCurve(POINTS, name));
-    session.document.bank.addCustomCurves(...curves);
+    session.document.bank.addCustomCurves(curves);
     publishSetUp(session);
     return curves;
 }

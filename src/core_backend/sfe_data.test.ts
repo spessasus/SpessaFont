@@ -46,9 +46,9 @@ describe("hasSFeOnlyData", () => {
         const zoneSession = createTestSession();
         const zoneModulator = new Modulator();
         zoneModulator.destination = GeneratorTypes.modEnv2ToPitch;
-        zoneSession.document.instruments[0].globalZone.addModulators(
+        zoneSession.document.instruments[0].globalZone.addModulators([
             zoneModulator
-        );
+        ]);
         expect(hasSFeOnlyData(zoneSession.document.bank)).toBe(true);
 
         const { bank } = createTestSession().document;
@@ -61,7 +61,7 @@ describe("hasSFeOnlyData", () => {
     it("finds a curve that no modulator uses yet", () => {
         const { bank } = createTestSession().document;
         expect(bank.customCurves.length).toBeGreaterThan(0);
-        bank.addCustomCurves(
+        bank.addCustomCurves([
             new CustomCurve(
                 [
                     { x: 0, y: 5 },
@@ -69,7 +69,7 @@ describe("hasSFeOnlyData", () => {
                 ],
                 "New curve"
             )
-        );
+        ]);
         expect(hasSFeOnlyData(bank)).toBe(true);
     });
 
@@ -188,7 +188,7 @@ describe("isSFeModulator and the Modulation Depth Range", () => {
     for (const [name, modulator] of Object.entries(cases)) {
         it(`agrees with what core's SF2 save loses for ${name}`, () => {
             const { bank } = createTestSession().document;
-            bank.instruments[0].globalZone.addModulators(modulator);
+            bank.instruments[0].globalZone.addModulators([modulator]);
             expect(isSFeModulator(modulator)).toBe(
                 bank.getSF2Losses().modulators > 0
             );

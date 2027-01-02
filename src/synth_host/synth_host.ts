@@ -1,11 +1,11 @@
 import {
-    BasicMIDI,
     type BasicSample,
     BasicSoundBank,
     DEFAULT_SYNTH_MODE,
     MIDIUtils,
     type ProgressFunction,
     type SF2VersionTag,
+    SongLoader,
     SoundBankLoader,
     type SoundBankWriteOptions,
     SpessaLog,
@@ -190,7 +190,7 @@ function writeBank(
 }
 
 /**
- * The sample's audio, or undefined when core cannot decode it (FLAC, a broken file).
+ * The sample's audio, or undefined when core cannot decode it (a stereo WAV file, a broken one).
  * @param fallback what the caller does instead, for the log
  */
 function tryGetAudioData(sample: BasicSample, fallback: string) {
@@ -204,7 +204,7 @@ function tryGetAudioData(sample: BasicSample, fallback: string) {
 
 /**
  * Whether the sample holds Vorbis or data core cannot play (see `isCompressedFormat`). Core's
- * `AudioFiles.isCompressed` is true for A-law too.
+ * `AudioFiles.isCompressed` is true for A-law and FLAC too.
  */
 function isCompressedSample(sample: BasicSample) {
     const data = getSampleData(sample);
@@ -239,11 +239,11 @@ function decodeSamples(
 }
 
 /**
- * Compresses the samples as Ogg Vorbis, for an explicit SF3 save. A-law is compressed too, as
- * SF3 players expect Vorbis. Vorbis samples stay as they are, and so does data core cannot
- * decode (FLAC, ADPCM, a stereo WAV file), which core's SF3 writer stores unchanged.
+ * Compresses the samples as Ogg Vorbis, for an explicit SF3 save. A-law and FLAC are
+ * compressed too, as SF3 players expect Vorbis. Vorbis samples stay as they are, and so does data core cannot
+ * decode (ADPCM, a stereo WAV file), which core's SF3 writer stores unchanged.
  * libvorbis cannot use a rate of 0 or one above `VORBIS_MAX_SAMPLE_RATE`, so those samples are
- * not compressed: an SF3 file stores PCM as 16-bit and A-law as it is.
+ * not compressed: an SF3 file stores PCM as 16-bit, and A-law and FLAC as they are.
  * Throws when a sample fails to encode, so the save does not write a half compressed bank.
  */
 async function compressSamples(
@@ -594,12 +594,14 @@ export class SynthHost {
         ] as const) {
             channel.lockMIDIParameter(parameter, false);
             processor.processMessages(
-                MIDIUtils.setChannelMIDIParameter(
-                    0,
-                    KEYBOARD_TARGET_CHANNEL,
-                    DEFAULT_SYNTH_MODE,
-                    parameter,
-                    settings[parameter]
+                MIDIUtils.fromAnalyzedMessage(
+                    {
+                        type: "Channel MIDI Param",
+                        part: KEYBOARD_TARGET_CHANNEL,
+                        parameter,
+                        value: settings[parameter]
+                    },
+                    { preferredSystem: DEFAULT_SYNTH_MODE }
                 )
             );
             channel.lockMIDIParameter(parameter, true);
@@ -953,7 +955,7 @@ export class SynthHost {
                 this.pausedEmbeddedBank = undefined;
                 const file = request.file.slice(0);
                 this.sequencer.loadNewSongList([
-                    BasicMIDI.fromArrayBuffer(request.file, request.name)
+                    SongLoader.fromArrayBuffer(request.file, request.name)
                 ]);
                 this.song = { file, name: request.name };
                 this.playSong();
@@ -1032,7 +1034,7 @@ export class SynthHost {
             }
 
             case "midi": {
-                this.processor.processMessage(command.data, 0);
+                this.processor.processMessage(command.data);
                 return;
             }
 
@@ -1250,7 +1252,7 @@ export class SynthHost {
         const { song } = handoff;
         if (song) {
             this.sequencer.loadNewSongList([
-                BasicMIDI.fromArrayBuffer(song.file.slice(0), song.name)
+                SongLoader.fromArrayBuffer(song.file.slice(0), song.name)
             ]);
             this.song = { file: song.file, name: song.name };
             this.playSong();

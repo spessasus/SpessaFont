@@ -91,7 +91,7 @@ describe("createRemoveUnusedActions", () => {
                     name
                 )
         );
-        document.bank.addCustomCurves(used, removed, unused);
+        document.bank.addCustomCurves([used, removed, unused]);
         document.instruments[0].zones[0].setModulators(curveModulators(used));
         const instrument = new BasicInstrument();
         instrument.createZone(document.samples[0]);

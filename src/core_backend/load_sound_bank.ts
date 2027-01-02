@@ -1,7 +1,8 @@
 import {
-    BasicMIDI,
+    type BasicMIDI,
     type BasicSample,
     BasicSoundBank,
+    SongLoader,
     SoundBankLoader
 } from "spessasynth_core";
 import { SOFTWARE_NAME } from "../utils/software_name.ts";
@@ -107,7 +108,7 @@ export function loadSoundBank(buf: ArrayBuffer): LoadedBank {
         // Maybe MIDI can parse it? If not, the bank's error says more
         let midi: BasicMIDI;
         try {
-            midi = BasicMIDI.fromArrayBuffer(buf);
+            midi = SongLoader.fromArrayBuffer(buf);
         } catch {
             // Neither, so the sound bank's error says more
             throw error;

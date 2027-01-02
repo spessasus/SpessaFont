@@ -185,7 +185,7 @@ describe("custom curves", () => {
         const target = createTestSession(host);
         const [instrument] = source.document.instruments;
         const curve = new CustomCurve(POINTS, "Pasted");
-        source.document.bank.addCustomCurves(curve);
+        source.document.bank.addCustomCurves([curve]);
         instrument.globalZone.setModulators([curveModulator(curve)]);
         publishSetUp(source);
         const clipboard = new ClipboardManager();
@@ -262,7 +262,7 @@ describe("custom curves after a host move", () => {
         const target = createTestSession(host);
         const [instrument] = source.document.instruments;
         const curve = new CustomCurve(POINTS, "Moved");
-        source.document.bank.addCustomCurves(curve);
+        source.document.bank.addCustomCurves([curve]);
         instrument.globalZone.setModulators([curveModulator(curve)]);
         publishSetUp(source);
         const clipboard = new ClipboardManager();
@@ -291,7 +291,7 @@ describe("SF2 send amounts", () => {
         const first = createTestSession();
         const mirror = getMirror(first).bank;
         // CC 91 to the reverb send, as the SoundFont 2 default modulator has it
-        mirror.instruments[0].globalZone.addModulators(
+        mirror.instruments[0].globalZone.addModulators([
             new Modulator(
                 new ModulatorSource(MIDIControllers.reverbDepth, 0, true),
                 new ModulatorSource(),
@@ -299,7 +299,7 @@ describe("SF2 send amounts", () => {
                 300,
                 0
             )
-        );
+        ]);
         const file = mirror.writeSF2();
 
         const host = createTestHost();
