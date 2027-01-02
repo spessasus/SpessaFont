@@ -8,11 +8,6 @@ export const MAX_NAME_BYTES = 40;
  */
 export const MAX_STEREO_NAME_BYTES = MAX_NAME_BYTES - 1;
 
-/**
- * How much of a name stays before the number, the same as core's cloner keeps.
- */
-const MAX_BASE_BYTES = 37;
-
 export function getUTF8Size(text: string) {
     return new TextEncoder().encode(text).length;
 }
@@ -42,10 +37,13 @@ export function getFreeName(
     if (!isTaken(name)) {
         return name;
     }
-    const base = cutText(name, MAX_BASE_BYTES);
-    let count = 1;
-    while (isTaken(`${base}-${count}`)) {
-        count++;
+    for (let count = 1; ; count++) {
+        const suffix = `-${count}`;
+        // With room for the "L" or "R" a stereo sample may get
+        const numbered =
+            cutText(name, MAX_STEREO_NAME_BYTES - suffix.length) + suffix;
+        if (!isTaken(numbered)) {
+            return numbered;
+        }
     }
-    return `${base}-${count}`;
 }
