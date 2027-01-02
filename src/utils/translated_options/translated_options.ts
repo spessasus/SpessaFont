@@ -106,13 +106,7 @@ function isControllerLocaleKey(
     return Object.hasOwn(MIDIControllersLocale, name);
 }
 
-function getControllerName(cc: number, t: TFunction): string {
-    // CC 33 to 63 are the low bytes of CC 1 to 31, which core names apart
-    if (cc > 32 && cc < 64) {
-        return t("MIDIControllersLocale.lsb", {
-            name: getControllerName(cc - 32, t)
-        });
-    }
+function getControllerName(cc: number, t: TFunction) {
     const name = (
         Object.keys(MIDIControllers) as (keyof typeof MIDIControllers)[]
     ).find((key) => MIDIControllers[key] === cc);

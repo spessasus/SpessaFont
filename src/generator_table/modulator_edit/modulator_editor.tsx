@@ -1,8 +1,4 @@
-import {
-    type BasicInstrument,
-    type BasicPreset,
-    Modulator
-} from "spessasynth_core";
+import { type BasicInstrument, BasicPreset, Modulator } from "spessasynth_core";
 import { ModulatorList } from "../../modulator_editing/modulator_list/modulator_list.tsx";
 import "./modulator_edit.css";
 import { useTranslation } from "react-i18next";
@@ -101,6 +97,7 @@ export function ModulatorEditor({
                 getModulators={getModulators}
                 onModulatorListChange={setModulators}
                 isSFe={isSFe}
+                isPreset={element instanceof BasicPreset}
                 customCurves={customCurves}
                 getCustomCurve={getCustomCurve}
                 shownView={element}

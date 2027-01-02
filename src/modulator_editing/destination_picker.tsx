@@ -5,6 +5,7 @@ import { useTranslatedOptions } from "../utils/translated_options/translated_opt
 import { generatorLocaleMap } from "../utils/translated_options/generator_to_locale_map.ts";
 import { isLinkDestination } from "./linked_modulator.ts";
 import { isSFeGenerator } from "../core_backend/sfe_data.ts";
+import { isInstrumentOnlyGenerator } from "../core_backend/ignored_modulator.ts";
 
 const GENERATOR_TYPES = new Set<number>(Object.values(GeneratorTypes));
 
@@ -19,18 +20,25 @@ interface DestinationPickerProps {
      * SF2 mode leaves out the SFe destinations.
      */
     isSFe: boolean;
+    /**
+     * Preset zones leave out the destinations that only work in instruments.
+     */
+    isPreset: boolean;
 }
 
 export function DestinationPicker({
     destination,
     onChange,
-    isSFe
+    isSFe,
+    isPreset
 }: DestinationPickerProps) {
     const { t } = useTranslation();
     const { destinations: allDestinations } = useTranslatedOptions();
-    const destinations = isSFe
-        ? allDestinations
-        : allDestinations.filter((d) => !isSFeGenerator(d.value));
+    const destinations = allDestinations.filter(
+        ({ value }) =>
+            (isSFe || !isSFeGenerator(value)) &&
+            !(isPreset && isInstrumentOnlyGenerator(value))
+    );
     // A destination the list does not offer still shows as itself, not as the first option
     const isListed = destinations.some((d) => d.value === destination);
     const unlistedKey = generatorLocaleMap[destination];

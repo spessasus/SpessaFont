@@ -37,6 +37,10 @@ interface ModulatorCardProps {
      */
     isSFe: boolean;
     /**
+     * Whether the modulator is in a preset zone, which has fewer destinations.
+     */
+    isPreset: boolean;
+    /**
      * The bank's custom curves, which SFe mode's curve picker lists.
      */
     customCurves: readonly CustomCurveView[];
@@ -119,6 +123,7 @@ export function ModulatorCard({
     isSelected,
     isOverridingDefault,
     isSFe,
+    isPreset,
     customCurves,
     getCustomCurve,
     openCurvePicker,
@@ -269,6 +274,7 @@ export function ModulatorCard({
 
             <DestinationPicker
                 isSFe={isSFe}
+                isPreset={isPreset}
                 destination={mod.destination}
                 onChange={(destination) =>
                     update((copy) => {

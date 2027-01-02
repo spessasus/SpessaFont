@@ -62,6 +62,10 @@ interface ModulatorListProps {
      */
     isSFe: boolean;
     /**
+     * Whether the list is the one of a preset zone, which has fewer destinations.
+     */
+    isPreset?: boolean;
+    /**
      * The bank's custom curves and the curve of one's view id, for the curve pickers.
      */
     customCurves: readonly CustomCurveView[];
@@ -105,6 +109,7 @@ export function ModulatorList({
     onModulatorListChange: onAllModulatorsChange,
     defaultModulators: allDefaultModulators,
     isSFe,
+    isPreset = false,
     customCurves,
     getCustomCurve,
     shownView,
@@ -445,6 +450,7 @@ export function ModulatorList({
                             isSelected={selectedIds.has(id)}
                             onSelect={(e) => handleSelect(e, id)}
                             isSFe={isSFe}
+                            isPreset={isPreset}
                             customCurves={customCurves}
                             getCustomCurve={getCustomCurve}
                             isOverridingDefault={defaultModulators.some((m) =>

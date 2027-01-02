@@ -9,8 +9,7 @@ import type { ModulatorLike } from "./modulator_like.ts";
 
 /*
  * A modulator SFe 4.0 ignores (section 7.4), which core's SF2 writer leaves out and its reader
- * does not count. Core's `isIgnoredModulator` (internal), for the zones of an instrument and the
- * default list. Keep the two the same.
+ * does not count. Core's `isIgnoredModulator` (internal). Keep the two the same.
  */
 
 const KNOWN_DESTINATIONS = new Set<number>(Object.values(GeneratorTypes));
@@ -32,6 +31,30 @@ const PRE_VOICE_GENERATORS = new Set<number>([
 ]);
 
 /**
+ * Destinations that only work in instruments, which a preset zone ignores. Of the SFe generators,
+ * they are the ones that pick one of a few values.
+ */
+const INSTRUMENT_ONLY_GENERATORS = new Set<number>([
+    GeneratorTypes.startAddrsOffset,
+    GeneratorTypes.endAddrOffset,
+    GeneratorTypes.startloopAddrsOffset,
+    GeneratorTypes.endloopAddrsOffset,
+    GeneratorTypes.startAddrsCoarseOffset,
+    GeneratorTypes.endAddrsCoarseOffset,
+    GeneratorTypes.startloopAddrsCoarseOffset,
+    GeneratorTypes.endloopAddrsCoarseOffset,
+    GeneratorTypes.keyNum,
+    GeneratorTypes.velocity,
+    GeneratorTypes.sampleModes,
+    GeneratorTypes.exclusiveClass,
+    GeneratorTypes.overridingRootKey,
+    GeneratorTypes.ignoreNoteOff,
+    GeneratorTypes.vibLfoWaveform,
+    GeneratorTypes.modLfoWaveform,
+    GeneratorTypes.filterType
+]);
+
+/**
  * The general controllers a modulator may use, the rest are reserved.
  */
 const GENERAL_SOURCES = new Set<number>([
@@ -45,13 +68,20 @@ const GENERAL_SOURCES = new Set<number>([
     ModulatorControllerSources.modulationDepthRange
 ]);
 
+export function isInstrumentOnlyGenerator(generator: number) {
+    return INSTRUMENT_ONLY_GENERATORS.has(generator);
+}
+
 /**
  * Whether core ignores the modulator: an unknown destination or transform, a destination no
  * modulator can change, an unknown source type, or an illegal or reserved controller as a source.
+ * @param modulator the modulator
+ * @param isPreset whether it is in a preset zone, which has fewer destinations
  */
-export function isIgnoredModulator(modulator: ModulatorLike) {
+export function isIgnoredModulator(modulator: ModulatorLike, isPreset = false) {
     return (
         !KNOWN_DESTINATIONS.has(modulator.destination) ||
+        (isPreset && isInstrumentOnlyGenerator(modulator.destination)) ||
         PRE_VOICE_GENERATORS.has(modulator.destination) ||
         (modulator.transformType !== ModulatorTransformTypes.linear &&
             modulator.transformType !== ModulatorTransformTypes.absolute) ||
@@ -59,7 +89,7 @@ export function isIgnoredModulator(modulator: ModulatorLike) {
             (s) =>
                 s.curveType > ModulatorCurveTypes.custom ||
                 (s.isCC
-                    ? ILLEGAL_CC_DESTINATIONS.some((cc) => cc === s.index)
+                    ? ILLEGAL_CC_DESTINATIONS.includes(s.index)
                     : !GENERAL_SOURCES.has(s.index))
         )
     );

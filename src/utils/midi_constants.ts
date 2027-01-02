@@ -1,18 +1,31 @@
-/*
- SFSPEC24 section 8.2.1 calls CC 0, 6, 32, 38, 98 to 101 and 120 to 127 illegal, as they are MIDI functions rather
- than controllers, and a modulator that uses one is ignored. SFe 4 (section 7.4) keeps that list and makes CC 33 to 63
- valid sources.
- */
-
 import { type MIDIController, MIDIControllers } from "spessasynth_core";
 
-export const ILLEGAL_CC_DESTINATIONS: MIDIController[] = [
-    0, 6, 32, 38, 98, 99, 100, 101, 120, 121, 122, 123, 124, 125, 126, 127
+/**
+ * SF2 (section 8.2.1) calls these controllers illegal or reserved, as they are MIDI functions or the
+ * low bytes of other controllers (CC 32 to 63). A modulator that uses one is ignored, in SFe files
+ * too (SFe 4.0, section 7.4).
+ */
+export const ILLEGAL_CC_DESTINATIONS: readonly number[] = [
+    0,
+    6,
+    ...Array.from({ length: 32 }, (_, i) => 32 + i),
+    98,
+    99,
+    100,
+    101,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127
 ];
 
 const MODULABLE_CCS = new Array<number>();
 for (let i = 0; i < 128; i++) {
-    if (!ILLEGAL_CC_DESTINATIONS.includes(i as MIDIController)) {
+    if (!ILLEGAL_CC_DESTINATIONS.includes(i)) {
         MODULABLE_CCS.push(i);
     }
 }

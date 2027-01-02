@@ -39,6 +39,7 @@ function renderCard(layout: LayoutMode) {
                         isSelected={false}
                         isOverridingDefault={true}
                         isSFe={true}
+                        isPreset={false}
                         customCurves={[]}
                         getCustomCurve={() => undefined}
                         openCurvePicker={null}
