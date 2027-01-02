@@ -370,6 +370,16 @@ describe("createSamplesImportActions", () => {
 });
 
 describe("createSamplesImportActions names", () => {
+    it("reads the root key from a name that is too long for a sample", async () => {
+        const { samples } = await createSamplesImportActions(
+            createStubContext(),
+            [new File(["mono"], `${"ż".repeat(25)} A4.wav`)]
+        );
+        // Two bytes each, and a sample has room for 39 with its stereo letter
+        expect(samples[0].name).toBe("ż".repeat(19));
+        expect(samples[0].originalKey).toBe(69);
+    });
+
     it("gives imported samples names the bank and the import do not have yet", async () => {
         const files = [
             new File(["mono"], "Kick.wav"),

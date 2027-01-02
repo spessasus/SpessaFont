@@ -297,14 +297,16 @@ async function decodeSampleFile(
         options
     );
     const dotIndex = file.name.lastIndexOf(".");
-    const fileName = cutText(
-        dotIndex === -1 ? file.name : file.name.slice(0, dotIndex),
-        MAX_STEREO_NAME_BYTES
-    );
+    const fileName = dotIndex === -1 ? file.name : file.name.slice(0, dotIndex);
     const isStereo = channels.length > 1;
-    const baseName = getFreeName(fileName, (name) =>
-        isStereo ? isTaken(name + "L") || isTaken(name + "R") : isTaken(name)
+    const baseName = getFreeName(
+        cutText(fileName, MAX_STEREO_NAME_BYTES),
+        (name) =>
+            isStereo
+                ? isTaken(name + "L") || isTaken(name + "R")
+                : isTaken(name)
     );
+    // From the whole name, as the note often comes last
     const nameKey = getRootKeyFromName(fileName);
 
     const createSample = (name: string, { data }: ImportedChannel) => {
