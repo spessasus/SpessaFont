@@ -117,6 +117,17 @@ export class BankSession implements SampleDataSource {
         );
         try {
             this.document = new BankDocument(bank);
+            // Core calls an SF3 file SF2, but only an SF3 one holds such samples
+            const isSF3 = bank.samples.some((s) => {
+                const format = sampleFormats.get(s);
+                return (
+                    format !== undefined &&
+                    (isCompressedFormat(format) || isUncommonSF3Format(format))
+                );
+            });
+            if (isSF3 && this.document.writeFormat === "sf2") {
+                this.document.writeFormat = "sf3";
+            }
             this.store = new BankStore(this.document, sampleFormats);
             this.mirrorSync = new MirrorSync(
                 client,
@@ -191,6 +202,12 @@ export class BankSession implements SampleDataSource {
         return 1;
     }
 
+    private hasFLACOrALawSamples() {
+        return this.document.samples.some((s) =>
+            isUncommonSF3Format(this.getSampleFormat(s))
+        );
+    }
+
     private async performSave(
         format: SaveFormat,
         unnamed: string,
@@ -199,8 +216,11 @@ export class BankSession implements SampleDataSource {
     ) {
         const { signal } = this.closeController;
         signal.throwIfAborted();
-        const target = this.getWriteFormat(format);
-        const fileFormat = this.getFileFormat(format);
+        // With all of its compressed samples converted, the bank is an SF2 one
+        const fileFormat =
+            uncommonSF3Samples === "convert" && !this.hasCompressedSamples()
+                ? "sf2"
+                : this.getFileFormat(format);
         const extension = FILE_EXTENSIONS[fileFormat];
         const name = `${this.document.getBankName(unnamed)}.${extension}`;
         // An "auto" save whose contents no longer match the file (SF3 data for a .sf2 file)
@@ -242,10 +262,10 @@ export class BankSession implements SampleDataSource {
             ? this.recordConversion(result.conversion, start.views.samples)
             : 0;
         this.saveHandle = await writeFile(result.binary, name, handle);
-        this.document.writeFormat = target;
+        this.document.writeFormat = fileFormat;
         // The file holds everything SFe does now, so the editor shows it all. Recorded only
         // once the file is written, a failed write leaves the format alone
-        if (target === "sfe" && this.document.format !== "sfe") {
+        if (fileFormat === "sfe" && this.document.format !== "sfe") {
             this.history.do([
                 new SetBankFormatAction(this.document.format, "sfe")
             ]);
@@ -358,9 +378,7 @@ export class BankSession implements SampleDataSource {
             format === "auto" &&
             !this.keepsUncommonSF3Samples &&
             this.getFileFormat(format) === "sf3" &&
-            this.document.samples.some((s) =>
-                isUncommonSF3Format(this.getSampleFormat(s))
-            )
+            this.hasFLACOrALawSamples()
         );
     }
 
@@ -400,6 +418,7 @@ export class BankSession implements SampleDataSource {
     public getFileFormat(format: SaveFormat) {
         return getFileFormat(
             this.hasCompressedSamples(),
+            this.hasFLACOrALawSamples(),
             format,
             this.getWriteFormat(format)
         );

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GeneratorTypes } from "spessasynth_core";
+import { EmptySample, GeneratorTypes } from "spessasynth_core";
 import {
     createTestHost,
     createTestSession,
@@ -7,6 +7,8 @@ import {
     expectViewsUpToDate,
     getMirror
 } from "../test_utils/bank_fixture.ts";
+import { createMonoFLAC } from "../test_utils/test_flac.ts";
+import { CreateSampleAction } from "../menu_list/create_actions/create_sample_action.ts";
 import { BankSession } from "./bank_session.ts";
 import { loadSoundBank } from "./load_sound_bank.ts";
 import { SetBankFormatAction } from "./set_bank_format_action.ts";
@@ -167,5 +169,63 @@ describe("saving as SFe", () => {
         await session.save("sf2", "x");
         expect(session.document.format).toBe("sf2");
         expect(session.history.canUndo).toBe(false);
+    });
+});
+
+/**
+ * Opens an SF3 file that holds only FLAC samples.
+ */
+function openFLACBank() {
+    const { bank } = getMirror(createTestSession());
+    for (const sample of bank.samples) {
+        sample.setRawData(createMonoFLAC(), 40);
+    }
+    const file = bank.writeSF3();
+    return new BankSession(createTestHost().client, loadSoundBank(file));
+}
+
+describe("SF3 banks with FLAC samples", () => {
+    it("stay SF3, and ask what to do with the samples", async () => {
+        const session = openFLACBank();
+        expect(session.hasCompressedSamples()).toBe(false);
+        expect(session.getFileFormat("auto")).toBe("sf3");
+        expect(session.hasUncommonSF3Samples("auto")).toBe(true);
+        stubSaveFile("bank.sf3");
+        await session.save("auto", "x", undefined, "keep");
+        expect(session.getFileFormat("auto")).toBe("sf3");
+        expect(session.hasUncommonSF3Samples("auto")).toBe(false);
+    });
+
+    it("become SF2 once all samples are converted", async () => {
+        const session = openFLACBank();
+        const names = new Array<string | undefined>();
+        vi.stubGlobal(
+            "showSaveFilePicker",
+            (options: { suggestedName?: string }) => {
+                names.push(options.suggestedName);
+                return Promise.reject(new Error("Canceled"));
+            }
+        );
+        await expect(
+            session.save("auto", "x", undefined, "convert")
+        ).rejects.toThrow("Canceled");
+        expect(names[0]).toMatch(/\.sf2$/);
+
+        stubSaveFile("bank.sf2");
+        await session.save("auto", "x", undefined, "convert");
+        const formats = session.document.samples.map((s) =>
+            session.getSampleFormat(s)
+        );
+        expect(new Set(formats)).toEqual(new Set(["s16le"]));
+        expect(session.getFileFormat("auto")).toBe("sf2");
+    });
+
+    it("are not made by an import into an SF2 bank", () => {
+        const session = createTestSession();
+        const sample = new EmptySample();
+        sample.setRawData(createMonoFLAC(), 40);
+        session.history.do([new CreateSampleAction(sample)]);
+        expect(session.getFileFormat("auto")).toBe("sf2");
+        expect(session.hasUncommonSF3Samples("auto")).toBe(false);
     });
 });
