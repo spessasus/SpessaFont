@@ -215,7 +215,8 @@ function isCompressedSample(sample: BasicSample) {
 /**
  * Decodes the compressed samples to 16-bit, which an SF2 file stores, for an explicit SF2 save.
  * Data core cannot decode becomes one silent point without a loop, as core's writers store it.
- * Core's SF2 writer turns the other formats into 16-bit itself, and the samples keep theirs.
+ * Core's SF2 writer turns the other formats into 16-bit itself, and the samples keep theirs. It
+ * also stores a damaged FLAC sample as silence, without a warning, as it already plays as silence.
  */
 function decodeSamples(
     samples: readonly BasicSample[],

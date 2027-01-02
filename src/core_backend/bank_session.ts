@@ -117,7 +117,9 @@ export class BankSession implements SampleDataSource {
         );
         try {
             this.document = new BankDocument(bank);
-            // Core calls an SF3 file SF2, but only an SF3 one holds such samples
+            // Core calls an SF3 file SF2, but only an SF3 one holds such samples. An SF3 file with
+            // only 16-bit samples opens as SF2, though its version says 3, as an SF2 file holds
+            // the same audio
             const isSF3 = bank.samples.some((s) => {
                 const format = sampleFormats.get(s);
                 return (
@@ -253,7 +255,10 @@ export class BankSession implements SampleDataSource {
             ? this.recordConversion(result.conversion, start.views.samples)
             : 0;
         this.saveHandle = await writeFile(result.binary, name, handle);
-        this.document.writeFormat = fileFormat;
+        // SFe mode alone makes a save SFe, so back in SF2 mode the bank saves as it did before
+        if (fileFormat !== "sfe") {
+            this.document.writeFormat = fileFormat;
+        }
         // The file holds everything SFe does now, so the editor shows it all. Recorded only
         // once the file is written, a failed write leaves the format alone
         if (fileFormat === "sfe" && this.document.format !== "sfe") {

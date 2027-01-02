@@ -50,8 +50,8 @@ const MAX_BLOB_PART = 2_147_483_648;
 const BLOB_CHUNK_SIZE = 52_428_800;
 
 /**
- * The format a save writes. "auto" means SFe in SFe mode, and otherwise the last one, except
- * that SF2 mode does not write SFe.
+ * The format a save writes. "auto" means SFe in SFe mode, and otherwise the last one that was
+ * not SFe, or SF2 for a bank loaded from an SFe file.
  */
 export function resolveWriteFormat(
     format: SaveFormat,

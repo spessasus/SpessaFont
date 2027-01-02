@@ -85,8 +85,8 @@ export class BankDocument {
      */
     public format: BankFormat;
     /**
-     * The format the next save writes, set by the session after a save. Whether the bank saves
-     * as DLS decides if SF2 mode follows core's SF2 reader (resonance twins, the default list).
+     * The format the next save in SF2 mode writes, set by the session after a save that is not
+     * SFe. Whether the bank saves as DLS decides if SF2 mode follows core's SF2 reader (resonance twins, the default list).
      */
     public writeFormat: WriteFormat;
 

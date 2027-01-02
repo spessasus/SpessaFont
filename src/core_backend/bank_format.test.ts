@@ -266,11 +266,15 @@ describe("SF3 banks with FLAC samples", () => {
         );
         await session.save("auto", "x", undefined, "convert");
         expect(names[0]).toMatch(/\.sf4$/);
-        expect(session.document.writeFormat).toBe("sfe");
         // SFe files hold FLAC, so nothing is converted
         for (const sample of session.document.samples) {
             expect(session.getSampleFormat(sample)).toBe("flac");
         }
+
+        // Back in SF2 mode, the bank is an SF3 one again
+        session.history.do([new SetBankFormatAction("sfe", "sf2")]);
+        expect(session.getFileFormat("auto")).toBe("sf3");
+        expect(session.hasUncommonSF3Samples("auto")).toBe(true);
     });
 
     it("are not made by an import into an SF2 bank", () => {
