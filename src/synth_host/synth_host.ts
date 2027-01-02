@@ -624,7 +624,8 @@ export class SynthHost {
                         type: "Channel MIDI Param",
                         part: KEYBOARD_TARGET_CHANNEL,
                         parameter,
-                        value: settings[parameter]
+                        // The setting can have decimals, which no message holds
+                        value: Math.round(settings[parameter])
                     },
                     { preferredSystem: DEFAULT_SYNTH_MODE }
                 )

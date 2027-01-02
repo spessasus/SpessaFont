@@ -152,11 +152,13 @@ export function AudioEngineSettings({
                 {...shared}
                 label={t("settingsLocale.audioEngine.velocitySenseDepth")}
                 name={"velocitySenseDepth"}
+                normalize={Math.round}
             />
             <NumberSetting
                 {...shared}
                 label={t("settingsLocale.audioEngine.velocitySenseOffset")}
                 name={"velocitySenseOffset"}
+                normalize={Math.round}
             />
             <NumberSetting
                 {...shared}

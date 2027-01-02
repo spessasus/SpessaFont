@@ -197,6 +197,24 @@ describe("SynthHost settings", () => {
             }
         }
     });
+
+    it("rounds a velocity setting with decimals and applies the ones after it", () => {
+        const { client, host } = createTestHost();
+        client.send({
+            type: "settings",
+            settings: {
+                ...getHostSettings(DEFAULT_SETTINGS),
+                velocitySenseDepth: 64.6,
+                voiceCap: 123
+            }
+        });
+        const { midiChannels, systemParameters } = host.processor;
+        expect(
+            midiChannels[KEYBOARD_TARGET_CHANNEL].midiParameters
+                .velocitySenseDepth
+        ).toBe(65);
+        expect(systemParameters.voiceCap).toBe(123);
+    });
 });
 
 describe("SynthHost sample data", () => {
