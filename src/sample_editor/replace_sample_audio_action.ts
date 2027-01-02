@@ -6,7 +6,6 @@ import type { SampleDataSource } from "../core_backend/sample_data_source.ts";
 import {
     encodeSampleData,
     type SampleData,
-    type SampleFormat,
     setSampleData
 } from "../core_backend/sample_data.ts";
 
@@ -28,10 +27,6 @@ export interface NewSampleAudio {
      */
     loopStart?: number;
     loopEnd?: number;
-    /**
-     * How to store the audio, by default as the sample stores it now (see `encodeSampleData`).
-     */
-    format?: SampleFormat;
 }
 
 /**
@@ -40,14 +35,15 @@ export interface NewSampleAudio {
  */
 export class ReplaceSampleAudioAction implements HistoryAction {
     /**
-     * Reads the current audio for the undo first.
+     * Stores the audio as the sample stores it now (see `encodeSampleData`), and reads the
+     * current audio for the undo first.
      */
     public static async create(
         source: SampleDataSource,
         sample: BasicSample,
         audio: NewSampleAudio
     ) {
-        const format = audio.format ?? source.getSampleFormat(sample);
+        const format = source.getSampleFormat(sample);
         const before = await source.readSampleData(sample);
         return new ReplaceSampleAudioAction(sample, before, {
             data: encodeSampleData(audio.data, format, audio.sampleRate),

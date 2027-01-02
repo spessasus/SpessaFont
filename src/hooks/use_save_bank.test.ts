@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { AudioFiles } from "spessasynth_core";
+import { AudioFiles, EmptySample } from "spessasynth_core";
 import { getSF2DefaultModulators } from "../core_backend/sf2_default_modulators.ts";
 import { renderHook } from "@testing-library/react";
 import toast from "react-hot-toast";
 import { createTestSession, publishSetUp } from "../test_utils/bank_fixture.ts";
+import { CreateSampleAction } from "../menu_list/create_actions/create_sample_action.ts";
+import { create24BitFLAC } from "../test_utils/test_flac.ts";
 import type { SaveFormat } from "../core_backend/persistence.ts";
 import type { BankSession } from "../core_backend/bank_session.ts";
 import { showToastDialog } from "../toasts/show_toast_dialog.tsx";
@@ -144,15 +146,96 @@ describe("useSaveBank", () => {
         expect(getFirstQuestion("sf2", setLongCopyright)).toBe(
             "menuBarLocale.file.warnTextCut"
         );
-        expect(getFirstQuestion("sf4", setLongCopyright)).toBeUndefined();
+        expect(getFirstQuestion("sfe", setLongCopyright)).toBeUndefined();
     });
 
     it("warns about 24-bit samples on an SF2 save, but not on an SFe or SF3 save", () => {
         expect(getFirstQuestion("sf2", set24BitSample)).toBe(
             "menuBarLocale.file.warnBitDepth"
         );
-        expect(getFirstQuestion("sf4", set24BitSample)).toBeUndefined();
+        expect(getFirstQuestion("sfe", set24BitSample)).toBeUndefined();
         // Compressing every sample is what the user asked for
         expect(getFirstQuestion("sf3", set24BitSample)).toBeUndefined();
+    });
+});
+
+/**
+ * Presses an answer of the question on screen.
+ */
+function answerLast(label: string) {
+    const question = vi.mocked(showToastDialog).mock.calls.at(-1)?.[0];
+    const button = question?.buttons.find((b) => b.label === label);
+    if (!button?.onClick) {
+        throw new Error(`There is no ${label} button.`);
+    }
+    button.onClick();
+}
+
+/**
+ * A bank saved as SF3, with a 24-bit FLAC sample added since.
+ */
+async function createSF3Session() {
+    const session = createTestSession();
+    vi.stubGlobal("showSaveFilePicker", () =>
+        Promise.resolve(createHandle("bank.sf3"))
+    );
+    await session.save("sf3", "x");
+    const sample = new EmptySample();
+    sample.name = "FLAC";
+    sample.sampleRate = 44_100;
+    sample.setRawData(create24BitFLAC(), 40);
+    session.history.do([new CreateSampleAction(sample)]);
+    vi.mocked(showToastDialog).mockClear();
+    const { result } = renderHook(() => useSaveBank());
+    return { session, sample, save: result.current };
+}
+
+const getQuestions = () =>
+    vi.mocked(showToastDialog).mock.calls.map(([{ content }]) => content);
+
+describe("useSaveBank with FLAC samples in an SF3 bank", () => {
+    const QUESTION = "menuBarLocale.file.uncommonSF3";
+
+    it("keeps them on request, and asks only once", async () => {
+        const { session, sample, save } = await createSF3Session();
+        const first = save(session, "auto");
+        answerLast("menuBarLocale.file.keepCompressed");
+        expect(await first).toBe("saved");
+        expect(session.getSampleFormat(sample)).toBe("flac24");
+        expect(await save(session, "auto")).toBe("saved");
+        // The bit depth stays, so there is no warning about it
+        expect(getQuestions()).toEqual([QUESTION]);
+    });
+
+    it("converts only them on request, and undo brings them back", async () => {
+        const { session, sample, save } = await createSF3Session();
+        const vorbis = session.document.samples.find((s) => s !== sample);
+        if (!vorbis) {
+            throw new Error("There is no other sample.");
+        }
+        const saving = save(session, "auto");
+        answerLast("menuBarLocale.file.convertTo16Bit");
+        expect(await saving).toBe("saved");
+        expect(session.getSampleFormat(sample)).toBe("s16le");
+        expect(session.getSampleFormat(vorbis)).toBe("vorbis");
+        expect(session.store.getSnapshot().history.isDirty).toBe(false);
+        session.history.undo();
+        expect(session.getSampleFormat(sample)).toBe("flac24");
+    });
+
+    it("saves nothing when canceled, and asks again", async () => {
+        const { session, save } = await createSF3Session();
+        for (let i = 0; i < 2; i++) {
+            const saving = save(session, "auto");
+            answerLast("contextMenu.cancel");
+            expect(await saving).toBe("canceled");
+        }
+        expect(getQuestions()).toEqual([QUESTION, QUESTION]);
+    });
+
+    it("does not ask before an SFe save", async () => {
+        const { session, save } = await createSF3Session();
+        expect(await save(session, "sfe")).toBe("saved");
+        expect(getQuestions()).toEqual([]);
     });
 });

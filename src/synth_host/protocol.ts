@@ -42,6 +42,8 @@ export type SampleCopyRef =
       }
     | { readonly from: "clipboard"; readonly id: number };
 
+export type SampleConversionKind = "pcm" | "compressed" | "uncommonSF3";
+
 /**
  * One commit of an editor's bank, as `MirrorSync` sends it.
  */
@@ -59,15 +61,16 @@ export interface PatchMessage {
 
 export interface WriteOptions {
     /**
-     * The format of the file, which its extension says. SF2 decodes every sample and SF3 keeps
+     * The format of the file. SF2 decodes every sample and SF3 keeps
      * compressed samples as they are.
      */
     format: WriteFormat;
     /**
      * Converts the samples first: "pcm" decodes compressed samples (an explicit SF2 save),
-     * "compressed" compresses them (SF3).
+     * "compressed" compresses them (SF3), and "uncommonSF3" decodes only the ones few programs
+     * play in an SF3 file (see `isUncommonSF3Format`).
      */
-    convert: "pcm" | "compressed" | undefined;
+    convert: SampleConversionKind | undefined;
     software: string;
 }
 

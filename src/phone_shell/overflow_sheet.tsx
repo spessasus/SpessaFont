@@ -147,7 +147,7 @@ export function OverflowSheet({
                 {
                     label: t("menuBarLocale.file.saveSFe"),
                     icon: "save",
-                    onSelect: () => save("sf4")
+                    onSelect: () => save("sfe")
                 }
             ];
             break;

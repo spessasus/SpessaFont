@@ -2,15 +2,16 @@ import { type BasicSample, SampleTypes } from "spessasynth_core";
 import { ReplaceSampleAudioAction } from "./replace_sample_audio_action.ts";
 import type { SampleDataSource } from "../core_backend/sample_data_source.ts";
 import { crossfadeLoop, findLoopPoints, getFadeLength } from "./auto_loop.ts";
-import type { LoopPoints } from "./trim_audio.ts";
+import type { ImportedAudio } from "../menu_list/import_sample.ts";
 import {
     applyEqualizer,
     type EqualizerSettings
 } from "./equalizer/equalizer.ts";
 import {
+    encodeSampleData,
     getWavExportFormat,
     isClippedFormat,
-    type SampleFormat
+    type SampleData
 } from "../core_backend/sample_data.ts";
 
 /**
@@ -240,52 +241,45 @@ export async function getExportChannels(
 }
 
 /**
- * The actions that replace a sample's audio with decoded channels.
+ * The actions that replace a sample's audio with the decoded channels of a file.
  * Two channels go to a stereo pair (left and right), or are mixed to mono for a mono sample.
  * Returns undefined for more than two channels.
- * @param format how to store the new audio, like an imported file
- * @param loop the new loop points, by default the whole new audio
  */
 export async function createReplaceAudioActions(
     source: SampleDataSource,
     sample: BasicSample,
-    channels: readonly Float32Array[],
-    sampleRate: number,
-    format: SampleFormat,
-    loop?: LoopPoints
+    { channels, channelCount, sampleRate, format, loop }: ImportedAudio
 ) {
-    const replace = (target: BasicSample, data: Float32Array) =>
-        ReplaceSampleAudioAction.create(source, target, {
-            data,
-            sampleRate,
-            format,
-            ...loop
-        });
-    let replacements: [BasicSample, Float32Array][];
-    if (channels.length === 1) {
-        replacements = [[sample, channels[0]]];
-    } else if (channels.length === 2) {
-        const [left, right] = channels;
-        const linked = sample.linkedSample;
-        if (linked && sample.sampleType === SampleTypes.leftSample) {
-            replacements = [
-                [sample, left],
-                [linked, right]
-            ];
-        } else if (linked && sample.sampleType === SampleTypes.rightSample) {
-            replacements = [
-                [sample, right],
-                [linked, left]
-            ];
-        } else {
-            replacements = [
-                [sample, left.map((value, i) => (value + right[i]) / 2)]
-            ];
-        }
-    } else {
+    if (channelCount > 2) {
         return undefined;
     }
+    const [left, right] = channels;
+    const linked = sample.linkedSample;
+    let replacements: [BasicSample, SampleData][];
+    if (channels.length === 1) {
+        replacements = [[sample, left.data]];
+    } else if (linked && sample.sampleType === SampleTypes.leftSample) {
+        replacements = [
+            [sample, left.data],
+            [linked, right.data]
+        ];
+    } else if (linked && sample.sampleType === SampleTypes.rightSample) {
+        replacements = [
+            [sample, right.data],
+            [linked, left.data]
+        ];
+    } else {
+        const mix = left.audio.map((value, i) => (value + right.audio[i]) / 2);
+        replacements = [[sample, encodeSampleData(mix, format, sampleRate)]];
+    }
     return Promise.all(
-        replacements.map(([target, data]) => replace(target, data))
+        replacements.map(
+            async ([target, data]) =>
+                new ReplaceSampleAudioAction(
+                    target,
+                    await source.readSampleData(target),
+                    { data, sampleRate, ...loop }
+                )
+        )
     );
 }

@@ -79,7 +79,7 @@ export function FileMenu({
                         <SaveFileIcon format={"SF3"} />
                     </MenuBarIcon>
                     <MenuBarIcon
-                        onClick={() => onSave("sf4")}
+                        onClick={() => onSave("sfe")}
                         text={t("menuBarLocale.file.saveSFe")}
                     >
                         <SaveFileIcon format={"SFe"} />

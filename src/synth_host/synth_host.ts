@@ -30,6 +30,7 @@ import {
     getSampleData,
     getSampleFormat,
     isCompressedFormat,
+    isUncommonSF3Format,
     isSameSampleData,
     type SampleData,
     setSampleData,
@@ -155,7 +156,7 @@ function getWrittenVersion(bank: BasicSoundBank, format: WriteFormat) {
             return { major: 3, minor: 0 };
         }
 
-        case "sf4": {
+        case "sfe": {
             return { major: 4, minor: 0 };
         }
 
@@ -179,7 +180,7 @@ function writeBank(
             return bank.writeSF3(options);
         }
 
-        case "sf4": {
+        case "sfe": {
             return bank.writeSFe(options);
         }
 
@@ -239,8 +240,32 @@ function decodeSamples(
 }
 
 /**
- * Compresses the samples as Ogg Vorbis, for an explicit SF3 save. A-law and FLAC are
- * compressed too, as SF3 players expect Vorbis. Vorbis samples stay as they are, and so does data core cannot
+ * Decodes the samples few programs play in an SF3 file to 16-bit, when the user asked for it.
+ * One core cannot decode stays as it is, as core's SF3 writer stores it.
+ */
+function decodeUncommonSF3Samples(
+    samples: readonly BasicSample[],
+    progressFunction: ProgressFunction
+) {
+    for (const [i, sample] of samples.entries()) {
+        const data = getSampleData(sample);
+        const audio =
+            data && isUncommonSF3Format(getSampleFormat(data))
+                ? tryGetAudioData(sample, "saving it unchanged")
+                : undefined;
+        if (audio) {
+            setSampleData(
+                sample,
+                encodeSampleData(audio, "s16le", sample.sampleRate)
+            );
+        }
+        progressFunction((i + 1) / samples.length);
+    }
+}
+
+/**
+ * Compresses the samples as Ogg Vorbis, for an explicit SF3 save. A-law and FLAC are compressed
+ * too, as SF3 players expect Vorbis. Vorbis samples stay as they are, and so does data core cannot
  * decode (ADPCM, a stereo WAV file), which core's SF3 writer stores unchanged.
  * libvorbis cannot use a rate of 0 or one above `VORBIS_MAX_SAMPLE_RATE`, so those samples are
  * not compressed: an SF3 file stores PCM as 16-bit, and A-law and FLAC as they are.
@@ -738,7 +763,7 @@ export class SynthHost {
     }
 
     /**
-     * Converts (for an explicit SF2 or SF3 save) and writes the mirror's bank.
+     * Converts (see `WriteOptions.convert`) and writes the mirror's bank.
      *
      * The editor stays usable during a save, so while a bank is written every message for it
      * (patches, reads, copies, closing it, another write) waits and runs afterward, in order.
@@ -848,6 +873,8 @@ export class SynthHost {
         try {
             if (options.convert === "pcm") {
                 decodeSamples(bank.samples, progressFunction);
+            } else if (options.convert === "uncommonSF3") {
+                decodeUncommonSF3Samples(bank.samples, progressFunction);
             } else if (encode) {
                 await compressSamples(bank.samples, encode, progressFunction);
             }

@@ -70,17 +70,11 @@ export function useSampleAudioCommands(
                 toast.error(t("sampleLocale.tools.invalidAudioFile"));
                 return;
             }
-            const actions =
-                decoded.channelCount > 2
-                    ? undefined
-                    : await createReplaceAudioActions(
-                          session,
-                          sample,
-                          decoded.channels,
-                          decoded.sampleRate,
-                          decoded.format,
-                          decoded.loop
-                      );
+            const actions = await createReplaceAudioActions(
+                session,
+                sample,
+                decoded
+            );
             if (actions) {
                 apply(actions);
             } else {

@@ -1,7 +1,11 @@
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import type { BankSession } from "../core_backend/bank_session.ts";
-import { SaveError, type SaveFormat } from "../core_backend/persistence.ts";
+import {
+    SaveError,
+    type SaveFormat,
+    type UncommonSF3Choice
+} from "../core_backend/persistence.ts";
 import { showToastDialog } from "../toasts/show_toast_dialog.tsx";
 import { yieldToPaint } from "../utils/yield_to_paint.ts";
 import { logError } from "../utils/core_utils.ts";
@@ -15,7 +19,7 @@ const FORMAT_NAMES = {
     sf2: "SF2",
     sf3: "SF3",
     dls: "DLS",
-    sf4: "SFe"
+    sfe: "SFe"
 } as const;
 
 const FAILURE_KEYS = {
@@ -35,6 +39,43 @@ const DLS_LOSS_KEYS = {
 export type SaveResult = "saved" | "canceled" | "failed";
 
 /**
+ * Asks a question and resolves to the value of the answer, or undefined when the bank closes,
+ * which takes the question away.
+ */
+function ask<T>(
+    session: BankSession,
+    content: string,
+    answers: readonly { readonly label: string; readonly value: T }[]
+) {
+    return new Promise<T | undefined>((resolve) => {
+        const { closeSignal } = session;
+        if (closeSignal.aborted) {
+            resolve(undefined);
+            return;
+        }
+        const answered = new AbortController();
+        const toastId = showToastDialog({
+            content,
+            buttons: answers.map(({ label, value }) => ({
+                label,
+                onClick: () => {
+                    answered.abort();
+                    resolve(value);
+                }
+            }))
+        });
+        closeSignal.addEventListener(
+            "abort",
+            () => {
+                toast.dismiss(toastId);
+                resolve(undefined);
+            },
+            { once: true, signal: answered.signal }
+        );
+    });
+}
+
+/**
  * Saves a bank with its warnings and toasts, and resolves to how it went.
  */
 export function useSaveBank() {
@@ -42,21 +83,27 @@ export function useSaveBank() {
 
     const performSave = async (
         session: BankSession,
-        format: SaveFormat
+        format: SaveFormat,
+        uncommonSF3Samples?: UncommonSF3Choice
     ): Promise<SaveResult> => {
         const wasSFe = session.document.format === "sfe";
         const id = toast.loading(t("loadingAndSaving.savingSoundBank"));
         // Encoding blocks the main thread, so let the toast show first
         await yieldToPaint();
         try {
-            await session.save(format, t("bankInfo.unnamed"), (progress) => {
-                toast.loading(
-                    t("loadingAndSaving.writingSamplesProgress", {
-                        percent: Math.floor(progress * 10_000) / 100
-                    }),
-                    { id }
-                );
-            });
+            await session.save(
+                format,
+                t("bankInfo.unnamed"),
+                (progress) => {
+                    toast.loading(
+                        t("loadingAndSaving.writingSamplesProgress", {
+                            percent: Math.floor(progress * 10_000) / 100
+                        }),
+                        { id }
+                    );
+                },
+                uncommonSF3Samples
+            );
         } catch (error) {
             if (error instanceof DOMException && error.name === "AbortError") {
                 // The user closed the file picker, or the bank
@@ -78,63 +125,11 @@ export function useSaveBank() {
         return "saved";
     };
 
-    /**
-     * Asks about each warning in turn, and saves once all of them are confirmed. The questions
-     * go away when the bank closes.
-     */
-    const confirmAndSave = (
-        session: BankSession,
-        format: SaveFormat,
-        warnings: string[]
-    ): Promise<SaveResult> => {
-        const [warning, ...rest] = warnings;
-        if (warning === undefined) {
-            return performSave(session, format);
-        }
-        return new Promise((resolve) => {
-            const { closeSignal } = session;
-            if (closeSignal.aborted) {
-                resolve("canceled");
-                return;
-            }
-            const answered = new AbortController();
-            const toastId = showToastDialog({
-                content: warning,
-                buttons: [
-                    {
-                        label: t("yes"),
-                        onClick: () => {
-                            answered.abort();
-                            void confirmAndSave(session, format, rest).then(
-                                resolve
-                            );
-                        }
-                    },
-                    {
-                        label: t("no"),
-                        onClick: () => {
-                            answered.abort();
-                            resolve("canceled");
-                        }
-                    }
-                ]
-            });
-            closeSignal.addEventListener(
-                "abort",
-                () => {
-                    toast.dismiss(toastId);
-                    resolve("canceled");
-                },
-                { once: true, signal: answered.signal }
-            );
-        });
-    };
-
     const getWarnings = (session: BankSession, format: SaveFormat) => {
         const target = session.getWriteFormat(format);
         const { bank } = session.document;
         const warnings = new Array<string>();
-        if (target !== "sf4" && hasSFeOnlyData(bank)) {
+        if (target !== "sfe" && hasSFeOnlyData(bank)) {
             warnings.push(
                 t("menuBarLocale.file.warnSFeData", {
                     format: FORMAT_NAMES[target]
@@ -184,12 +179,7 @@ export function useSaveBank() {
         if (session.has24BitSamples) {
             warnings.push(t("menuBarLocale.file.warn24Bit"));
         }
-        // An explicit SF3 save compresses them, which the user asked for
-        if (
-            target !== "sf4" &&
-            format !== "sf3" &&
-            session.hasOver16BitSamples()
-        ) {
+        if (session.willCutBitDepth(format)) {
             warnings.push(
                 t("menuBarLocale.file.warnBitDepth", {
                     format: FORMAT_NAMES[target]
@@ -210,18 +200,55 @@ export function useSaveBank() {
         return warnings;
     };
 
+    /**
+     * Asks about each warning in turn, then what to do with the samples few programs play in an
+     * SF3 file, and saves once all of them are answered.
+     */
+    const confirmAndSave = async (
+        session: BankSession,
+        format: SaveFormat
+    ): Promise<SaveResult> => {
+        for (const warning of getWarnings(session, format)) {
+            const isConfirmed = await ask(session, warning, [
+                { label: t("yes"), value: true },
+                { label: t("no"), value: false }
+            ]);
+            if (!isConfirmed) {
+                return "canceled";
+            }
+        }
+        if (!session.hasUncommonSF3Samples(format)) {
+            return performSave(session, format);
+        }
+        const choice = await ask<UncommonSF3Choice | undefined>(
+            session,
+            t("menuBarLocale.file.uncommonSF3"),
+            [
+                {
+                    label: t("menuBarLocale.file.keepCompressed"),
+                    value: "keep"
+                },
+                {
+                    label: t("menuBarLocale.file.convertTo16Bit"),
+                    value: "convert"
+                },
+                { label: t("contextMenu.cancel"), value: undefined }
+            ]
+        );
+        return choice ? performSave(session, format, choice) : "canceled";
+    };
+
     return async (
         session: BankSession,
         format: SaveFormat
     ): Promise<SaveResult> => {
-        const warnings = getWarnings(session, format);
         // One save of a bank at a time, a second click would stack its questions
         const release = session.reserveSave();
         if (!release) {
             toast(t("loadingAndSaving.saveRunning"));
             return "canceled";
         }
-        const result = await confirmAndSave(session, format, warnings);
+        const result = await confirmAndSave(session, format);
         release();
         return result;
     };

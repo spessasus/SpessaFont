@@ -19,7 +19,7 @@ import type { ChangeSet } from "./change_set.ts";
 import { getObjectId } from "../utils/object_id.ts";
 import { isXGDrumBank } from "./xg_state.ts";
 import { type BankFormat, detectBankFormat } from "./bank_format.ts";
-import { getInitialWriteFormat, type WriteFormat } from "./persistence.ts";
+import type { WriteFormat } from "./persistence.ts";
 
 /**
  * Inserts the item before the first item that sorts after it, and returns its index.
@@ -93,7 +93,7 @@ export class BankDocument {
     public constructor(bank: BasicSoundBank) {
         this.bank = bank;
         this.format = detectBankFormat(bank);
-        this.writeFormat = getInitialWriteFormat(bank);
+        this.writeFormat = bank.type;
         this.sortElements();
     }
 

@@ -39,6 +39,11 @@ export const MenuBarLocale = {
         warnBitDepth:
             "Niektóre próbki mają więcej niż 16 bitów, a pliki {{format}} zapisują je jako 16-bitowe. " +
             "Czy na pewno chcesz kontynuować?",
+        uncommonSF3:
+            "Ten bank zawiera próbki FLAC lub A-law. Pliki SF3 zwykle zawierają tylko Ogg Vorbis, " +
+            "więc inne programy mogą ich nie odtworzyć. Jak je zapisać?",
+        keepCompressed: "Zachowaj skompresowane",
+        convertTo16Bit: "Zamień na 16-bitowe",
         fullscreen: "Pełny ekran",
         about: "O programie"
     },

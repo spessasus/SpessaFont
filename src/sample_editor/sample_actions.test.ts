@@ -6,6 +6,12 @@ import {
     SoundBankLoader
 } from "spessasynth_core";
 import {
+    decodeImportedAudio,
+    type ImportedAudio,
+    PLAIN_IMPORT
+} from "../menu_list/import_sample.ts";
+import { createMonoFLAC } from "../test_utils/test_flac.ts";
+import {
     createTestSession,
     expectRoundTrip,
     getMirror,
@@ -37,6 +43,20 @@ function addSample(document: BankDocument, name: string) {
     document.addSample(sample);
     return sample;
 }
+
+/**
+ * New audio as an import gives it, with these points in each channel.
+ */
+const createImportedAudio = (...channels: number[][]): ImportedAudio => ({
+    channels: channels.map((points) => {
+        const audio = new Float32Array(points);
+        return { audio, data: { kind: "audio", data: audio } };
+    }),
+    channelCount: channels.length,
+    sampleRate: 44_100,
+    format: "audio",
+    loop: { loopStart: 0, loopEnd: channels[0].length }
+});
 
 describe("EditSampleAction", () => {
     it("changes a sample property", () => {
@@ -414,15 +434,9 @@ describe("sample audio helpers", () => {
     it("splits stereo audio over a stereo pair and mixes it for a mono sample", async () => {
         const session = createTestSession();
         const [left, right] = session.document.samples;
-        const channels = [new Float32Array([1, 1]), new Float32Array([0, 0])];
+        const stereo = createImportedAudio([1, 1], [0, 0]);
 
-        const mono = await createReplaceAudioActions(
-            session,
-            left,
-            channels,
-            44_100,
-            "audio"
-        );
+        const mono = await createReplaceAudioActions(session, left, stereo);
         session.history.do(mono ?? []);
         expect(await readAudio(session, left)).toEqual([0.5, 0.5]);
         session.history.undo();
@@ -434,25 +448,39 @@ describe("sample audio helpers", () => {
             })
         ]);
         session.history.do(
-            (await createReplaceAudioActions(
-                session,
-                right,
-                channels,
-                44_100,
-                "audio"
-            )) ?? []
+            (await createReplaceAudioActions(session, right, stereo)) ?? []
         );
         expect(await readAudio(session, right)).toEqual([0, 0]);
         expect(await readAudio(session, left)).toEqual([1, 1]);
         expect(
-            await createReplaceAudioActions(
-                session,
-                left,
-                [...channels, ...channels],
-                1,
-                "audio"
-            )
+            await createReplaceAudioActions(session, left, {
+                ...stereo,
+                channelCount: 4
+            })
         ).toBeUndefined();
+    });
+
+    it("keeps a mono FLAC file as it is", async () => {
+        const session = createTestSession();
+        const [sample] = session.document.samples;
+        const bytes = createMonoFLAC();
+        const decoded = await decodeImportedAudio(
+            { decodeAudioData: () => Promise.reject(new Error("Not used")) },
+            createMonoFLAC().buffer,
+            PLAIN_IMPORT
+        );
+        const actions = await createReplaceAudioActions(
+            session,
+            sample,
+            decoded
+        );
+        expectRoundTrip(session, actions ?? []);
+        expect(session.getSampleFormat(sample)).toBe("flac");
+        expect(await session.readSampleData(sample)).toEqual({
+            kind: "raw",
+            data: bytes,
+            length: 40
+        });
     });
 
     it("auto loops a stereo pair with one loop and skips short samples", async () => {

@@ -149,7 +149,7 @@ describe("SynthHost handoff", () => {
         const testHost = createTestHost();
         const session = createTestSession(testHost);
         const save = testHost.client.write(session.id, {
-            format: "sf4",
+            format: "sfe",
             convert: undefined,
             software: "test"
         });

@@ -128,7 +128,7 @@ export function getSampleFormat(data: SampleData): SampleFormat {
         return "audio";
     }
     const format = AudioFiles.getFormat(data.data);
-    return format === "flac" && data.data instanceof Uint8Array
+    return format === "flac" && !(data.data instanceof Int16Array)
         ? getFLACFormat(readFLACInfo(data.data)?.bitDepth)
         : format;
 }
@@ -181,17 +181,13 @@ function getWrittenFormat(format: WaveFormat | "flac" | "flac24") {
 
 /**
  * Whether an edit of a sample in this format loses what goes past full scale. Whole numbers have
- * no room above it, floats keep it. Edits of A-law are stored as 16-bit, edits of FLAC as PCM and
- * edits of 32-bit integers as 32-bit floats (see `encodeSampleData`).
+ * no room above it, floats and new audio keep it.
  */
 export function isClippedFormat(format: SampleFormat) {
     return (
-        format === "u8" ||
-        format === "s16le" ||
-        format === "s24le" ||
-        format === "alaw" ||
-        format === "flac" ||
-        format === "flac24"
+        format !== "audio" &&
+        !isCompressedFormat(format) &&
+        getWrittenFormat(format) !== "f32le"
     );
 }
 
@@ -199,14 +195,20 @@ export function isClippedFormat(format: SampleFormat) {
  * Whether samples of this format hold more than 16 bits, which SF2 and DLS files cannot store.
  * New audio does not count, it has no format of its own (core's `getSF2Losses` agrees).
  */
-export function isOver16BitFormat(format: SampleFormat | undefined) {
+export function isOver16BitFormat(format: SampleFormat) {
     return (
-        format === "s24le" ||
-        format === "flac24" ||
-        format === "s32le" ||
-        format === "f32le" ||
-        format === "f64le"
+        format !== "audio" &&
+        !isCompressedFormat(format) &&
+        RESOLUTION[getWrittenFormat(format)] > RESOLUTION.s16le
     );
+}
+
+/**
+ * Whether an SF3 file keeps samples of this format as they are, though only Ogg Vorbis is official
+ * there. SpessaSynth and FluidSynth 2.6 play them, other programs may not.
+ */
+export function isUncommonSF3Format(format: SampleFormat) {
+    return format === "alaw" || format === "flac" || format === "flac24";
 }
 
 /**

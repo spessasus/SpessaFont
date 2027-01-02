@@ -13,6 +13,7 @@ import {
     getFLACFormat,
     getSampleFormat,
     type SampleData,
+    type SampleFormat,
     setSampleData
 } from "../core_backend/sample_data.ts";
 import { type FLACInfo, readFLACInfo } from "../utils/flac_info.ts";
@@ -174,17 +175,47 @@ async function decodeAudio(context: AudioDecoder, buffer: ArrayBuffer) {
 }
 
 /**
+ * A channel of an audio file.
+ */
+export interface ImportedChannel {
+    readonly audio: Float32Array;
+    /**
+     * As a sample stores it.
+     */
+    readonly data: SampleData;
+}
+
+/**
+ * A decoded audio file with the import options applied.
+ */
+export interface ImportedAudio {
+    /**
+     * The first two channels at most.
+     */
+    readonly channels: readonly ImportedChannel[];
+    /**
+     * How many channels the file has.
+     */
+    readonly channelCount: number;
+    readonly sampleRate: number;
+    /**
+     * The format to store a mix of the channels in.
+     */
+    readonly format: SampleFormat;
+    readonly loop: LoopPoints;
+}
+
+/**
  * Decodes an audio file, keeps the loop of a WAV file and applies the import options.
- * Only the first two channels are kept, `channelCount` tells how many the file has.
- * `format` is how to store the audio: a WAV or FLAC file's own format, or new audio for other files.
- * `file` is the data to store instead when the file can stay as it is (mono FLAC).
+ * Each channel comes with the data to store: PCM of the file's own format for a WAV or FLAC file,
+ * the file itself for mono FLAC that was not cut, and new audio for other files.
  * Throws when the file cannot be decoded.
  */
 export async function decodeImportedAudio(
     context: AudioDecoder,
     buffer: ArrayBuffer,
     options: ImportOptions
-) {
+): Promise<ImportedAudio> {
     const decoded = await decodeAudio(context, buffer);
     const { sampleRate, format } = decoded;
     const { channels, loop } = prepareImportedAudio(
@@ -193,15 +224,17 @@ export async function decodeImportedAudio(
         decoded.fileLoop,
         options
     );
+    // The import options only ever shorten the audio
+    const isCut = channels[0]?.length !== decoded.channels[0]?.length;
+    const file = !isCut && "file" in decoded ? decoded.file : undefined;
     return {
-        channels,
+        channels: channels.map((audio) => ({
+            audio,
+            data: file ?? encodeSampleData(audio, format, sampleRate)
+        })),
         loop,
         sampleRate,
         format,
-        file:
-            "file" in decoded && channels[0] === decoded.channels[0]
-                ? decoded.file
-                : undefined,
         channelCount: decoded.channels.length
     };
 }
@@ -221,13 +254,11 @@ async function decodeSampleFile(
     const buffer = await file.arrayBuffer();
     // Read first, decoding takes the buffer
     const wavKey = readWavRootKey(buffer);
-    const {
-        channels,
-        loop,
-        sampleRate,
-        format,
-        file: storedFile
-    } = await decodeImportedAudio(context, buffer, options);
+    const { channels, loop, sampleRate } = await decodeImportedAudio(
+        context,
+        buffer,
+        options
+    );
     const dotIndex = file.name.lastIndexOf(".");
     const fileName = cutText(
         dotIndex === -1 ? file.name : file.name.slice(0, dotIndex),
@@ -239,14 +270,11 @@ async function decodeSampleFile(
     );
     const nameKey = getRootKeyFromName(fileName);
 
-    const createSample = (name: string, data: Float32Array) => {
+    const createSample = (name: string, { data }: ImportedChannel) => {
         const sample = new EmptySample();
         sample.name = name;
         sample.sampleRate = sampleRate;
-        setSampleData(
-            sample,
-            storedFile ?? encodeSampleData(data, format, sampleRate)
-        );
+        setSampleData(sample, data);
         sample.loopStart = loop.loopStart;
         sample.loopEnd = loop.loopEnd;
         if (nameKey !== undefined) {

@@ -1,4 +1,3 @@
-import type { BasicSoundBank } from "spessasynth_core";
 import { downloadBlob } from "../utils/download_blob.ts";
 import type { BankFormat } from "./bank_format.ts";
 
@@ -6,9 +5,24 @@ import type { BankFormat } from "./bank_format.ts";
  * "auto" saves in the format the bank was last written in (or loaded from), see
  * `resolveWriteFormat`.
  */
-export type SaveFormat = "auto" | "sf2" | "dls" | "sf3" | "sf4";
+export type SaveFormat = "auto" | "sf2" | "dls" | "sf3" | "sfe";
 
 export type WriteFormat = Exclude<SaveFormat, "auto">;
+
+/**
+ * The file extension of each format, without the dot.
+ */
+export const FILE_EXTENSIONS: Readonly<Record<WriteFormat, string>> = {
+    sf2: "sf2",
+    dls: "dls",
+    sf3: "sf3",
+    sfe: "sf4"
+};
+
+/**
+ * What a save does with the samples few programs play in an SF3 file (see `isUncommonSF3Format`).
+ */
+export type UncommonSF3Choice = "keep" | "convert";
 
 /**
  * Why the host could not write a bank, when the reason is one the user can act on: the Vorbis
@@ -35,10 +49,6 @@ export class SaveError extends Error {
 const MAX_BLOB_PART = 2_147_483_648;
 const BLOB_CHUNK_SIZE = 52_428_800;
 
-export function getInitialWriteFormat(bank: BasicSoundBank): WriteFormat {
-    return bank.type === "sfe" ? "sf4" : bank.type;
-}
-
 /**
  * The format a save writes. "auto" means SFe in SFe mode, and otherwise the last one, except
  * that SF2 mode does not write SFe.
@@ -52,18 +62,18 @@ export function resolveWriteFormat(
         return format;
     }
     if (bankFormat === "sfe") {
-        return "sf4";
+        return "sfe";
     }
-    return lastWriteFormat === "sf4" ? "sf2" : lastWriteFormat;
+    return lastWriteFormat === "sfe" ? "sf2" : lastWriteFormat;
 }
 
 /**
- * The format of the file a save writes, which its extension says. An explicit SF2 or SF3 save
+ * The format of the file a save writes. An explicit SF2 or SF3 save
  * writes its own (the host decodes or compresses the samples first). On "auto" the samples
  * decide: SF3 when any is compressed (a loaded SF3, samples pasted from one, or an earlier SF3
  * save), and SF2 otherwise.
  */
-export function getSaveExtension(
+export function getFileFormat(
     hasCompressedSamples: boolean,
     format: SaveFormat,
     target: WriteFormat

@@ -102,19 +102,19 @@ describe("SetBankFormatAction", () => {
 
 describe("resolveWriteFormat", () => {
     it("saves auto as SFe in SFe mode", () => {
-        expect(resolveWriteFormat("auto", "sf2", "sfe")).toBe("sf4");
-        expect(resolveWriteFormat("auto", "dls", "sfe")).toBe("sf4");
+        expect(resolveWriteFormat("auto", "sf2", "sfe")).toBe("sfe");
+        expect(resolveWriteFormat("auto", "dls", "sfe")).toBe("sfe");
     });
 
     it("keeps the last format in SF2 mode, but not SFe", () => {
         expect(resolveWriteFormat("auto", "sf3", "sf2")).toBe("sf3");
         expect(resolveWriteFormat("auto", "dls", "sf2")).toBe("dls");
-        expect(resolveWriteFormat("auto", "sf4", "sf2")).toBe("sf2");
+        expect(resolveWriteFormat("auto", "sfe", "sf2")).toBe("sf2");
     });
 
     it("writes an explicit format in either mode", () => {
-        expect(resolveWriteFormat("sf2", "sf4", "sfe")).toBe("sf2");
-        expect(resolveWriteFormat("sf4", "sf2", "sf2")).toBe("sf4");
+        expect(resolveWriteFormat("sf2", "sfe", "sfe")).toBe("sf2");
+        expect(resolveWriteFormat("sfe", "sf2", "sf2")).toBe("sfe");
     });
 });
 
@@ -122,7 +122,7 @@ describe("saving as SFe", () => {
     it("puts the bank in SFe mode and keeps it saved", async () => {
         const session = createTestSession();
         stubSaveFile("bank.sf4");
-        await session.save("sf4", "x");
+        await session.save("sfe", "x");
         expect(session.document.format).toBe("sfe");
         expect(session.history.state.undoLabel).toBe("changeFormat");
         expect(session.history.isDirty).toBe(false);
@@ -135,7 +135,7 @@ describe("saving as SFe", () => {
             createWritable: () => Promise.reject(new Error("Disk full"))
         };
         vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
-        await expect(session.save("sf4", "x")).rejects.toThrow("Disk full");
+        await expect(session.save("sfe", "x")).rejects.toThrow("Disk full");
         expect(session.document.format).toBe("sf2");
         expect(session.history.canUndo).toBe(false);
     });
@@ -156,7 +156,7 @@ describe("saving as SFe", () => {
             }
         };
         vi.stubGlobal("showSaveFilePicker", () => Promise.resolve(handle));
-        await session.save("sf4", "x");
+        await session.save("sfe", "x");
         expect(session.document.format).toBe("sfe");
         expect(session.history.isDirty).toBe(true);
     });

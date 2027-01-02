@@ -12,16 +12,19 @@ import { HistoryManager } from "./history.ts";
 import { ChangeSet } from "./change_set.ts";
 import type { SampleView } from "./entity_views.ts";
 import {
-    getSaveExtension,
+    FILE_EXTENSIONS,
+    getFileFormat,
     pickSaveFile,
     resolveWriteFormat,
     SaveError,
     type SaveFileHandle,
     type SaveFormat,
+    type UncommonSF3Choice,
     writeFile
 } from "./persistence.ts";
 import type {
     ConversionReport,
+    SampleConversionKind,
     SampleCopyRef
 } from "../synth_host/protocol.ts";
 import {
@@ -32,6 +35,7 @@ import { SetBankFormatAction } from "./set_bank_format_action.ts";
 import {
     isCompressedFormat,
     isOver16BitFormat,
+    isUncommonSF3Format,
     type SampleFormat
 } from "./sample_data.ts";
 
@@ -58,6 +62,10 @@ export class BankSession implements SampleDataSource {
     private runningSave: Promise<void> = Promise.resolve();
     private isSaveReserved = false;
     private hasUnsaved24BitData: boolean;
+    /**
+     * Set once a save kept them on request, so the next one does not ask again.
+     */
+    private keepsUncommonSF3Samples = false;
     private readonly client: SynthClient;
     private readonly unsubscribeSync: () => void;
     private readonly mirrorSync: MirrorSync;
@@ -186,16 +194,14 @@ export class BankSession implements SampleDataSource {
     private async performSave(
         format: SaveFormat,
         unnamed: string,
-        progressFunction: ProgressFunction | undefined
+        progressFunction: ProgressFunction | undefined,
+        uncommonSF3Samples: UncommonSF3Choice | undefined
     ) {
         const { signal } = this.closeController;
         signal.throwIfAborted();
         const target = this.getWriteFormat(format);
-        const extension = getSaveExtension(
-            this.hasCompressedSamples(),
-            format,
-            target
-        );
+        const fileFormat = this.getFileFormat(format);
+        const extension = FILE_EXTENSIONS[fileFormat];
         const name = `${this.document.getBankName(unnamed)}.${extension}`;
         // An "auto" save whose contents no longer match the file (SF3 data for a .sf2 file)
         // asks for a new file instead of writing over the old one
@@ -210,16 +216,18 @@ export class BankSession implements SampleDataSource {
         // The tab may have closed while the picker was open
         signal.throwIfAborted();
 
-        let convert: "pcm" | "compressed" | undefined;
+        let convert: SampleConversionKind | undefined;
         if (format === "sf2") {
             convert = "pcm";
         } else if (format === "sf3") {
             convert = "compressed";
+        } else if (uncommonSF3Samples === "convert") {
+            convert = "uncommonSF3";
         }
         const start = this.store.getSnapshot();
         const result = await this.client.write(
             this.id,
-            { format: extension, convert, software: SOFTWARE_NAME },
+            { format: fileFormat, convert, software: SOFTWARE_NAME },
             progressFunction
         );
         // A closed bank records and writes nothing
@@ -237,7 +245,7 @@ export class BankSession implements SampleDataSource {
         this.document.writeFormat = target;
         // The file holds everything SFe does now, so the editor shows it all. Recorded only
         // once the file is written, a failed write leaves the format alone
-        if (target === "sf4" && this.document.format !== "sfe") {
+        if (target === "sfe" && this.document.format !== "sfe") {
             this.history.do([
                 new SetBankFormatAction(this.document.format, "sfe")
             ]);
@@ -248,6 +256,9 @@ export class BankSession implements SampleDataSource {
         const expectedRevision = start.revision + commits;
         const savedPosition = this.history.position;
         this.hasUnsaved24BitData = false;
+        if (uncommonSF3Samples === "keep") {
+            this.keepsUncommonSF3Samples = true;
+        }
         if (this.store.getSnapshot().revision === expectedRevision) {
             this.history.markSaved(savedPosition);
         }
@@ -338,13 +349,38 @@ export class BankSession implements SampleDataSource {
     }
 
     /**
-     * Whether any sample holds more than 16 bits (24 or 32-bit integers, 32 or 64-bit floats),
-     * which SF2 and DLS files store as 16-bit.
+     * Whether a save with this choice has to ask about samples that few programs play in an SF3
+     * file (FLAC and A-law). An explicit SF3 save compresses them as Vorbis, and SF2 files never
+     * hold them.
      */
-    public hasOver16BitSamples() {
-        return this.document.samples.some((s) =>
-            isOver16BitFormat(this.getSampleFormat(s))
+    public hasUncommonSF3Samples(format: SaveFormat) {
+        return (
+            format === "auto" &&
+            !this.keepsUncommonSF3Samples &&
+            this.getFileFormat(format) === "sf3" &&
+            this.document.samples.some((s) =>
+                isUncommonSF3Format(this.getSampleFormat(s))
+            )
         );
+    }
+
+    /**
+     * Whether a save with this choice cuts samples with more than 16 bits (24 or 32-bit integers,
+     * 32 or 64-bit floats) to 16 without saying so. An explicit SF3 save compresses them instead,
+     * which the user asked for, and another one asks what to do with FLAC.
+     */
+    public willCutBitDepth(format: SaveFormat) {
+        const fileFormat = this.getFileFormat(format);
+        if (fileFormat === "sfe" || format === "sf3") {
+            return false;
+        }
+        return this.document.samples.some((s) => {
+            const sampleFormat = this.getSampleFormat(s);
+            return (
+                isOver16BitFormat(sampleFormat) &&
+                !(fileFormat === "sf3" && isUncommonSF3Format(sampleFormat))
+            );
+        });
     }
 
     /**
@@ -355,6 +391,17 @@ export class BankSession implements SampleDataSource {
             format,
             this.document.writeFormat,
             this.document.format
+        );
+    }
+
+    /**
+     * The format of the file a save with this choice writes, see the function of this name.
+     */
+    public getFileFormat(format: SaveFormat) {
+        return getFileFormat(
+            this.hasCompressedSamples(),
+            format,
+            this.getWriteFormat(format)
         );
     }
 
@@ -378,16 +425,23 @@ export class BankSession implements SampleDataSource {
      * and marks the position as saved. A save waits for the one before it.
      * Throws when encoding or writing fails, including when the user cancels the file picker,
      * and an `AbortError` when the bank closes before the file is written.
+     * @param uncommonSF3Samples what to do with the samples `hasUncommonSF3Samples` finds
      */
     public save(
         format: SaveFormat,
         unnamed: string,
-        progressFunction?: ProgressFunction
+        progressFunction?: ProgressFunction,
+        uncommonSF3Samples?: UncommonSF3Choice
     ) {
         const previous = this.runningSave;
         const save = (async () => {
             await Promise.allSettled([previous]);
-            await this.performSave(format, unnamed, progressFunction);
+            await this.performSave(
+                format,
+                unnamed,
+                progressFunction,
+                uncommonSF3Samples
+            );
         })();
         this.runningSave = save;
         return save;

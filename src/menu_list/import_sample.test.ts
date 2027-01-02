@@ -209,7 +209,7 @@ describe("decodeImportedAudio", () => {
             loop: { loopStart: 10, loopEnd: 20 },
             channelCount: 1
         });
-        expect(decoded.channels[0]).toHaveLength(32);
+        expect(decoded.channels[0].audio).toHaveLength(32);
     });
 
     it("keeps both channels and the format of a stereo file, and the loop core writes as cue points", async () => {
@@ -285,7 +285,7 @@ describe("FLAC import", () => {
             loop: { loopStart: 0, loopEnd: 40 },
             channelCount: 1
         });
-        expect(decoded.channels[0][0]).toBeCloseTo(-20_000 / 32_768, 6);
+        expect(decoded.channels[0].audio[0]).toBeCloseTo(-20_000 / 32_768, 6);
     });
 
     it("stores a mono file as it is", async () => {
@@ -307,7 +307,6 @@ describe("FLAC import", () => {
     it("has the browser decode a stereo file and keeps its bit depth when the rate is the same", async () => {
         expect(await decodeStereoFLAC(22_050)).toMatchObject({
             format: "flac",
-            file: undefined,
             channelCount: 2
         });
         expect(await decodeStereoFLAC(48_000)).toMatchObject({
